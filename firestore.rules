@@ -42,7 +42,7 @@ service cloud.firestore {
         && (
           (resource.data.ownerId == request.auth.uid && resource.data.ownerEmail in request.resource.data.members)
           || request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['name', 'type', 'currency', 'initialBalance', 'currentValue', 'valueUpdatedAt', 'updatedAt'])
+               .hasOnly(['name', 'type', 'currency', 'initialBalance', 'currentValue', 'valueUpdatedAt', 'updatedAt', 'isin'])
         );
 
       // Приєднання за посиланням-запрошенням: людина додає ЛИШЕ свій email,

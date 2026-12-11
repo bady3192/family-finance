@@ -76,10 +76,38 @@ function openEditor(acc) {
   cardInput.addEventListener("focus", () => { if (cardInput.value === cardMask && cardMask) cardInput.select(); });
   const cardField = field("Номер карти", cardInput, owner ? "Збережуться лише перші 4 і останні 4 цифри" : "Змінити може лише власник");
 
+  // ISIN для інвестиційних рахунків: назва підтягується автоматично.
+  const isinInput = h("input", { type: "text", autocapitalize: "characters", autocomplete: "off", maxlength: 12,
+    value: acc?.isin || "", placeholder: "Напр., IE00B4L5Y983" });
+  const isinStatus = h("small", { class: "muted" }, "Введи ISIN — назву знайду сам");
+  let lookedUp = acc?.isin || "";
+  const doLookup = async () => {
+    const isin = isinInput.value.trim().toUpperCase().replace(/\s/g, "");
+    isinInput.value = isin;
+    if (!isin || isin === lookedUp) return;
+    const { isValidIsin, lookupIsin } = await import("../scan.js");
+    if (!isValidIsin(isin)) { isinStatus.textContent = "⚠️ Схоже, ISIN введено з помилкою"; return; }
+    lookedUp = isin;
+    isinStatus.textContent = "🔎 Шукаю назву…";
+    try {
+      const r = await lookupIsin(isin);
+      if (!r) { isinStatus.textContent = "Назву не знайдено — впиши її вручну"; return; }
+      name.value = r.name + (r.ticker ? ` (${r.ticker})` : "");
+      isinStatus.textContent = r.source === "Gemini" ? "✨ Назву підказав Gemini — перевір, чи правильно" : "✅ Назву знайдено";
+    } catch (e) { isinStatus.textContent = "Не вдалося знайти назву — впиши її вручну"; lookedUp = ""; }
+  };
+  isinInput.addEventListener("change", doLookup);
+  const isinField = h("label", { class: "field" }, h("span", {}, "ISIN (необов'язково)"),
+    h("div", { class: "inline", style: "margin-top:0" }, isinInput, h("button", { type: "button", class: "btn", onclick: () => { lookedUp = ""; doLookup(); } }, "Знайти")),
+    isinStatus);
+
   const currentValue = h("input", { type: "text", inputmode: "decimal", value: acc?.currentValue ?? "", placeholder: "Напр., 10500" });
   const valueField = field("Поточна вартість (для інвестицій)", currentValue,
     acc?.valueUpdatedAt ? "Оновлено: " + acc.valueUpdatedAt.toDate().toLocaleDateString("uk-UA") : "Онови вручну, коли змінюється вартість портфеля");
-  const syncType = () => { valueField.style.display = type.value === "investment" ? "" : "none"; };
+  const syncType = () => {
+    valueField.style.display = isinField.style.display = type.value === "investment" ? "" : "none";
+    cardField.style.display = type.value === "bank" ? "" : "none";
+  };
   type.addEventListener("change", syncType); syncType();
 
   // Спільний доступ (лише для власника)
@@ -122,10 +150,13 @@ function openEditor(acc) {
     if (!name.value.trim()) { error.textContent = "Вкажи назву рахунку"; return; }
     if (Number.isNaN(init)) { error.textContent = "Початковий баланс має бути числом"; return; }
     if (!maskCard()) return;
+    const isinVal = isinInput.value.trim().toUpperCase().replace(/\s/g, "");
     const data = {
       name: name.value.trim(), type: type.value, currency: currency.value,
       initialBalance: init, updatedAt: fs.serverTimestamp()
     };
+    const newIsin = type.value === "investment" && isinVal ? isinVal : null;
+    if (newIsin !== (acc?.isin ?? null)) data.isin = newIsin;
     if (type.value === "investment" && currentValue.value.trim() !== "") {
       const cv = parseAmount(currentValue.value);
       if (Number.isNaN(cv)) { error.textContent = "Поточна вартість має бути числом"; return; }
@@ -168,6 +199,7 @@ function openEditor(acc) {
   const close = sheet(isNew ? "Новий рахунок" : acc.name, [
     field("Назва", name),
     field("Тип", type),
+    isinField,
     field("Валюта", currency),
     cardField,
     field("Початковий баланс", initial, "Скільки грошей було на рахунку на момент початку обліку. Поточний баланс = початковий + усі операції."),

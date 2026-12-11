@@ -60,3 +60,42 @@ export function explainError(e) {
   if (/quota|\[429|RESOURCE_EXHAUSTED/i.test(msg)) return "Вичерпано безкоштовний ліміт розпізнавань на сьогодні. Спробуй пізніше або введи вручну.";
   return "Не вдалося розпізнати. Технічна причина: " + msg.slice(0, 300);
 }
+
+// Перевірка контрольної цифри ISIN (напр. US0378331005).
+export function isValidIsin(isin) {
+  if (!/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(isin)) return false;
+  const digits = isin.split("").map((c) => (/\d/.test(c) ? c : String(c.charCodeAt(0) - 55))).join("");
+  let sum = 0;
+  for (let i = 0; i < digits.length; i++) {
+    let d = +digits[digits.length - 1 - i];
+    if (i % 2 === 1) { d *= 2; if (d > 9) d -= 9; }
+    sum += d;
+  }
+  return sum % 10 === 0;
+}
+
+// Назва цінного папера за ISIN: спершу OpenFIGI (точно), потім Gemini (для українських фондів тощо).
+export async function lookupIsin(isin) {
+  try {
+    const res = await fetch("https://api.openfigi.com/v3/mapping", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify([{ idType: "ID_ISIN", idValue: isin }])
+    });
+    if (res.ok) {
+      const [r] = await res.json();
+      const d = r?.data?.[0];
+      if (d?.name) return { name: d.name, ticker: d.ticker || null, source: "OpenFIGI" };
+    }
+  } catch (e) { console.warn("OpenFIGI недоступний", e); }
+
+  const { m, ai } = await getAi();
+  for (const name of MODELS) {
+    try {
+      const model = m.getGenerativeModel(ai, { model: name, generationConfig: { responseMimeType: "application/json", temperature: 0 } });
+      const res = await model.generateContent(`Який цінний папір / фонд має ISIN ${isin}? Поверни ЛИШЕ JSON {"name":"офіційна назва"|null,"ticker":"тікер"|null}. Якщо не знаєш точно — name: null. Не вигадуй.`);
+      const j = JSON.parse(res.response.text().replace(/^```(json)?|```$/g, "").trim());
+      return j?.name ? { name: j.name, ticker: j.ticker || null, source: "Gemini" } : null;
+    } catch (e) { console.warn("Gemini ISIN", e); }
+  }
+  return null;
+}
