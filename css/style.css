@@ -95,7 +95,9 @@ input:focus, select:focus { outline: 2px solid var(--primary); border-color: tra
 /* Перемикач «враховувати в загальному балансі» */
 .row-wrap { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
 .row-wrap:last-child { border-bottom: 0; }
-.row-wrap .row { border-bottom: 0; padding-right: 8px; }
+.row-wrap .row { border-bottom: 0; padding-right: 8px; flex: 1 1 auto; width: auto; min-width: 0; }
+.row-wrap .row-title { white-space: normal; }
+.row-main small { overflow-wrap: anywhere; }
 .excluded .row-main, .excluded .row-amount, .excluded .row-icon { opacity: .45; }
 .hint { margin: -6px 4px 0; }
 .switch { position: relative; flex: 0 0 auto; width: 46px; height: 28px; margin-right: 14px; cursor: pointer; }
