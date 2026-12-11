@@ -66,7 +66,21 @@ function openEditor(acc) {
   // Спільний доступ (лише для власника)
   let shared = [...(acc?.sharedWith || [])];
   const sharedList = h("div", { class: "chips" });
+  // Довірені користувачі: усі, з ким у тебе вже є хоч один спільний рахунок.
+  const trusted = [...new Set(state.accounts.flatMap((a) => a.members || []))]
+    .filter((em) => em !== state.user.email).sort();
+  const trustedBox = h("div", { class: "chips trusted" });
+  const drawTrusted = () => {
+    trustedBox.innerHTML = "";
+    const rest = trusted.filter((em) => !shared.includes(em));
+    trustedBox.style.display = owner && rest.length ? "" : "none";
+    if (!rest.length) return;
+    trustedBox.append(h("small", { class: "muted", style: "width:100%" }, "Швидко додати довірених:"));
+    rest.forEach((em) => trustedBox.append(h("button", { type: "button", class: "chip chip-add",
+      onclick: () => { shared.push(em); drawShared(); } }, "＋ " + em)));
+  };
   const drawShared = () => {
+    drawTrusted();
     sharedList.innerHTML = "";
     if (!shared.length) sharedList.append(h("small", { class: "muted" }, "Поки що доступ має лише власник."));
     shared.forEach((em) => sharedList.append(h("span", { class: "chip" }, em,
@@ -128,7 +142,7 @@ function openEditor(acc) {
     field("Валюта", currency),
     field("Початковий баланс", initial, "Скільки грошей було на рахунку на момент початку обліку"),
     valueField,
-    h("div", { class: "field" }, h("span", {}, "Спільний доступ"), sharedList,
+    h("div", { class: "field" }, h("span", {}, "Спільний доступ"), sharedList, trustedBox,
       !owner ? h("small", { class: "muted" }, "Керувати доступом може лише власник: " + acc.ownerEmail)
         : isNew ? h("small", { class: "muted" }, "Після створення рахунку тут з'явиться кнопка «Поділитись доступом».")
         : h("button", { type: "button", class: "btn primary share-btn", onclick: async (e) => {
