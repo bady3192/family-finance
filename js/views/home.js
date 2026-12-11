@@ -2,7 +2,7 @@
 import { state, onChange, accountBalance, isIncluded } from "../state.js";
 import { convert, getRatesInfo } from "../currency.js";
 import { h, money, ACCOUNT_TYPES } from "../ui.js";
-import { openOpEditor } from "./op-editor.js";
+import { openAddMenu } from "./op-editor.js";
 import { txRow } from "./operations.js";
 
 export function render(el) {
@@ -53,7 +53,7 @@ export function render(el) {
         h("a", { class: "more-link", href: "#/operations" }, "Усі операції →"));
     }
 
-    el.append(h("button", { class: "fab", onclick: () => openOpEditor(null, { type: "expense" }) }, "＋ Додати витрату"));
+    el.append(h("button", { class: "fab", onclick: openAddMenu }, "＋ Додати витрату"));
   };
   draw();
   return onChange(draw);

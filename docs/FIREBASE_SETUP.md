@@ -61,3 +61,11 @@ Firebase — це безкоштовний сервіс Google, де збері�
 - «auth/unauthorized-domain» — не додано `bady3192.github.io` (крок 3.4).
 - «Missing or insufficient permissions» — не опубліковано правила (крок 5).
 - Сторінка пише «Майже готово» — ключі не вставлено в `js/firebase-config.js` (крок 2).
+
+## 7. Розпізнавання чеків (Gemini)
+
+1. Ліве меню консолі Firebase → **AI Logic** (або **Build → AI Logic**) → **Get started**.
+2. Обери **Gemini Developer API** (безкоштовний) → **Get started with this API** → **Enable**.
+3. Більше нічого не треба: ключ створиться автоматично, у код його вставляти не потрібно.
+
+Безкоштовний ліміт обмежений кількістю розпізнавань на день; для сім'ї цього достатньо.

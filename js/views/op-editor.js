@@ -22,7 +22,7 @@ export function openOpEditor(tx = null, defaults = {}) {
   const accOptions = state.accounts.map((a) => [a.id, `${ACCOUNT_TYPES[a.type]?.icon || ""} ${a.name} (${a.currency})`]);
   const lastAcc = state.accounts.some((a) => a.id === localStorage.getItem(LAST_ACC)) ? localStorage.getItem(LAST_ACC) : state.accounts[0].id;
 
-  const amount = h("input", { type: "text", inputmode: "decimal", class: "amount-input", placeholder: "0,00", value: tx ? fmtNum(tx.amount) : "" });
+  const amount = h("input", { type: "text", inputmode: "decimal", class: "amount-input", placeholder: "0,00", value: tx ? fmtNum(tx.amount) : (defaults.amount ? fmtNum(defaults.amount) : "") });
   const amountCur = h("span", { class: "amount-cur" });
   const account = select(accOptions, tx?.accountId || defaults.accountId || lastAcc);
   const toAccount = select(accOptions, tx?.toAccountId || state.accounts.find((a) => a.id !== account.value)?.id);
@@ -30,8 +30,8 @@ export function openOpEditor(tx = null, defaults = {}) {
   let toAmountTouched = !!tx;
   toAmount.addEventListener("input", () => { toAmountTouched = true; });
   const category = h("select");
-  const date = h("input", { type: "date", value: tx?.date || todayStr() });
-  const comment = h("input", { type: "text", placeholder: "Необов'язково", maxlength: 200, value: tx?.comment || "" });
+  const date = h("input", { type: "date", value: tx?.date || defaults.date || todayStr() });
+  const comment = h("input", { type: "text", placeholder: "Необов'язково", maxlength: 200, value: tx?.comment || defaults.comment || "" });
 
   const accById = (id) => state.accounts.find((a) => a.id === id);
 
@@ -40,7 +40,8 @@ export function openOpEditor(tx = null, defaults = {}) {
     const keep = catType === type;
     catType = type;
     const list = type === "income" ? incomeCategories(state.settings) : expenseCategories(state.settings);
-    const current = keep && category.value && category.value !== "__new" ? category.value : (tx?.category && tx.type === type ? tx.category : "");
+    const current = keep && category.value && category.value !== "__new" ? category.value
+      : (tx?.category && tx.type === type ? tx.category : (defaults.category && list.includes(defaults.category) ? defaults.category : ""));
     const opts = [...list];
     if (current && !opts.includes(current)) opts.unshift(current); // категорія, якої вже немає в списку
     category.innerHTML = "";
@@ -140,6 +141,7 @@ export function openOpEditor(tx = null, defaults = {}) {
   } }, "Видалити операцію");
 
   const close = sheet(isNew ? "Нова операція" : "Операція", [
+    defaults.note ? h("p", { class: "scan-note" }, defaults.note) : null,
     typeBtns,
     h("label", { class: "amount-row" }, amount, amountCur),
     accField, toAccField, toAmountField, catField,
@@ -149,5 +151,50 @@ export function openOpEditor(tx = null, defaults = {}) {
     error, save, del
   ]);
   updateCur(); syncType();
-  if (isNew) setTimeout(() => amount.focus(), 250);
+  if (isNew && !defaults.amount) setTimeout(() => amount.focus(), 250);
+}
+
+// Меню кнопки «Додати витрату»: сканувати чек, зі скріншота, вручну.
+export function openAddMenu() {
+  if (!state.accounts.length) { toast("Спершу створи рахунок у розділі «Рахунки»"); location.hash = "#/accounts"; return; }
+  const pick = (kind) => {
+    const input = h("input", { type: "file", accept: "image/*", style: "display:none" });
+    if (kind === "camera") input.setAttribute("capture", "environment");
+    input.addEventListener("change", () => { const f = input.files?.[0]; input.remove(); if (f) { close(); runScan(f, kind); } });
+    document.body.append(input);
+    input.click();
+  };
+  const item = (icon, title, sub, onclick) => h("button", { class: "menu-item", onclick },
+    h("span", { class: "menu-icon" }, icon), h("span", { class: "row-main" }, h("b", {}, title), h("small", { class: "muted" }, sub)));
+  const close = sheet("Додати витрату", [
+    item("📷", "Сканувати чек", "Сфотографуй паперовий чек камерою", () => pick("camera")),
+    item("🖼️", "Зі скріншота", "Вибери скріншот з банку, SMS або інтернет-магазину", () => pick("screenshot")),
+    item("✍️", "Ввести вручну", "Звичайна форма", () => { close(); openOpEditor(null, { type: "expense" }); })
+  ]);
+}
+
+async function runScan(file, kind) {
+  const closeWait = sheet("Розпізнаю…", [h("div", { class: "spinner" }), h("p", { class: "muted center" }, "Зазвичай це займає кілька секунд")]);
+  try {
+    const { recognize } = await import("../scan.js");
+    const r = await recognize(file, kind);
+    closeWait();
+    const last = state.accounts.find((a) => a.id === localStorage.getItem(LAST_ACC));
+    let accountId = last?.id;
+    if (r.currency && last?.currency !== r.currency) accountId = state.accounts.find((a) => a.currency === r.currency)?.id || accountId;
+    const comment = r.comment || r.merchant || "";
+    openOpEditor(null, {
+      type: r.type === "income" ? "income" : "expense",
+      amount: typeof r.amount === "number" && r.amount > 0 ? r.amount : undefined,
+      date: /^\d{4}-\d{2}-\d{2}$/.test(r.date || "") ? r.date : undefined,
+      category: r.category, comment, accountId,
+      note: r.amount ? "✨ Розпізнано автоматично — перевір дані й натисни «Додати»." + (r.currency && !state.accounts.some((a) => a.id === accountId && a.currency === r.currency) ? ` Валюта на чеку: ${r.currency}.` : "")
+        : "Суму не вдалося прочитати — впиши її вручну."
+    });
+  } catch (e) {
+    closeWait();
+    const { explainError } = await import("../scan.js").catch(() => ({ explainError: (x) => String(x) }));
+    console.error(e);
+    openOpEditor(null, { type: "expense", note: "⚠️ " + explainError(e) });
+  }
 }
