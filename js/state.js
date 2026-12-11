@@ -6,7 +6,7 @@ import { setManualRates } from "./currency.js";
 
 export const state = {
   user: null,          // { uid, email, name }
-  settings: { baseCurrency: "PLN", customCategories: [], manualRates: {} },
+  settings: { baseCurrency: "PLN", customCategories: [], manualRates: {}, excludedAccounts: [] },
   accounts: [],
   accountsLoaded: false
 };
@@ -30,7 +30,8 @@ export function startSync(user) {
     state.settings = {
       baseCurrency: d.baseCurrency || "PLN",
       customCategories: d.customCategories || [],
-      manualRates: d.manualRates || {}
+      manualRates: d.manualRates || {},
+      excludedAccounts: d.excludedAccounts || [] // рахунки, які НЕ враховуються в загальному капіталі (для кожного користувача свої)
     };
     setManualRates(state.settings.manualRates);
     emit();
@@ -67,3 +68,12 @@ export function isOwner(acc) { return acc.ownerId === state.user?.uid; }
 
 // Примусово оновити екран (наприклад, коли завантажились курси валют).
 export function notify() { emit(); }
+
+// Чи враховується рахунок у загальному капіталі.
+export function isIncluded(acc) { return !state.settings.excludedAccounts.includes(acc.id); }
+
+export function setIncluded(acc, included) {
+  const set = new Set(state.settings.excludedAccounts);
+  if (included) set.delete(acc.id); else set.add(acc.id);
+  return saveSettings({ excludedAccounts: [...set] });
+}

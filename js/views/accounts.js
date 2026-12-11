@@ -1,6 +1,6 @@
 // Екран «Рахунки»: створення, редагування, спільний доступ.
 import { db, fs } from "../firebase.js";
-import { state, onChange, accountBalance, isOwner } from "../state.js";
+import { state, onChange, accountBalance, isOwner, isIncluded, setIncluded } from "../state.js";
 import { shareInvite } from "../invites.js";
 import { h, money, ACCOUNT_TYPES, CURRENCIES, sheet, field, select, parseAmount, toast, confirmBox } from "../ui.js";
 
@@ -26,18 +26,24 @@ export function render(el) {
       return;
     }
 
+    el.append(h("p", { class: "muted small hint" }, "Перемикач праворуч: враховувати рахунок у загальному балансі чи ні."));
     for (const [type, info] of Object.entries(ACCOUNT_TYPES)) {
       const list = state.accounts.filter((a) => a.type === type);
       if (!list.length) continue;
       el.append(h("h2", { class: "section-title" }, info.icon + " " + info.label),
-        h("section", { class: "list card" }, list.map((a) =>
-          h("button", { class: "row", onclick: () => openEditor(a) },
-            h("span", { class: "row-main" },
-              h("span", { class: "row-title" }, a.name),
-              h("small", { class: "muted" },
-                isOwner(a) ? (a.sharedWith?.length ? "👥 спільний: " + a.sharedWith.join(", ") : "особистий")
-                  : "👥 власник: " + a.ownerEmail)),
-            h("span", { class: "row-amount" + (accountBalance(a) < 0 ? " neg" : "") }, money(accountBalance(a), a.currency))))));
+        h("section", { class: "list card" }, list.map((a) => {
+          const toggle = h("input", { type: "checkbox", checked: isIncluded(a), "aria-label": "Враховувати в загальному балансі",
+            onchange: () => setIncluded(a, toggle.checked).then(() => toast(toggle.checked ? "Рахунок враховується в загальному балансі" : "Рахунок не враховується в загальному балансі")) });
+          return h("div", { class: "row-wrap" + (isIncluded(a) ? "" : " excluded") },
+            h("button", { class: "row", onclick: () => openEditor(a) },
+              h("span", { class: "row-main" },
+                h("span", { class: "row-title" }, a.name),
+                h("small", { class: "muted" },
+                  isOwner(a) ? (a.sharedWith?.length ? "👥 спільний: " + a.sharedWith.join(", ") : "особистий")
+                    : "👥 власник: " + a.ownerEmail)),
+              h("span", { class: "row-amount" + (accountBalance(a) < 0 ? " neg" : "") }, money(accountBalance(a), a.currency))),
+            h("label", { class: "switch", title: "Враховувати в загальному балансі" }, toggle, h("span", { class: "slider" })));
+        })));
     }
   };
   draw();

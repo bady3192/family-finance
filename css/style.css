@@ -91,3 +91,16 @@ input:focus, select:focus { outline: 2px solid var(--primary); border-color: tra
 .share-btn { width: 100%; margin-top: 10px; }
 .alt-share { margin-top: 10px; }
 .alt-share summary { color: var(--muted); cursor: pointer; font-size: .9rem; }
+
+/* Перемикач «враховувати в загальному балансі» */
+.row-wrap { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.row-wrap:last-child { border-bottom: 0; }
+.row-wrap .row { border-bottom: 0; padding-right: 8px; }
+.excluded .row-main, .excluded .row-amount, .excluded .row-icon { opacity: .45; }
+.hint { margin: -6px 4px 0; }
+.switch { position: relative; flex: 0 0 auto; width: 46px; height: 28px; margin-right: 14px; cursor: pointer; }
+.switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+.slider { position: absolute; inset: 0; background: var(--line); border-radius: 999px; transition: .2s; }
+.slider::before { content: ""; position: absolute; width: 22px; height: 22px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+.switch input:checked + .slider { background: var(--primary); }
+.switch input:checked + .slider::before { transform: translateX(18px); }
