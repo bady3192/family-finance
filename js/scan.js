@@ -52,9 +52,11 @@ export async function recognize(file, kind) {
 
 export function explainError(e) {
   const msg = String(e?.message || e);
-  if (/api-not-enabled|not been used|disabled|PERMISSION_DENIED|403/i.test(msg))
-    return "Розпізнавання ще не увімкнене в Firebase (розділ AI Logic). Інструкція — у повідомленні від Claude.";
-  if (/quota|429|RESOURCE_EXHAUSTED/i.test(msg)) return "Вичерпано безкоштовний ліміт розпізнавань на сьогодні. Спробуй завтра або введи вручну.";
-  if (/network|fetch/i.test(msg)) return "Немає з'єднання з інтернетом.";
-  return "Не вдалося розпізнати: " + msg;
+  if (!navigator.onLine) return "Немає з'єднання з інтернетом.";
+  if (/App Check/i.test(msg))
+    return "Firebase блокує розпізнавання через захист App Check. У консолі Firebase: App Check → вкладка APIs → Firebase AI Logic → Unenforce.";
+  if (/api-not-enabled|not been used|disabled|PERMISSION_DENIED|\[403/i.test(msg))
+    return "Розпізнавання ще не увімкнене в Firebase (розділ AI Logic → Gemini Developer API).";
+  if (/quota|\[429|RESOURCE_EXHAUSTED/i.test(msg)) return "Вичерпано безкоштовний ліміт розпізнавань на сьогодні. Спробуй пізніше або введи вручну.";
+  return "Не вдалося розпізнати. Технічна причина: " + msg.slice(0, 300);
 }
