@@ -131,8 +131,17 @@ function openEditor(acc) {
   } }, isNew ? "Створити рахунок" : "Зберегти");
 
   const del = !isNew && owner ? h("button", { class: "btn danger", onclick: async () => {
-    if (!confirmBox(`Видалити рахунок «${acc.name}»? Цю дію не можна скасувати.`)) return;
-    try { await fs.deleteDoc(fs.doc(db, "accounts", acc.id)); close(); toast("Рахунок видалено"); }
+    if (!confirmBox(`Видалити рахунок «${acc.name}» разом з усіма його операціями? Цю дію не можна скасувати.`)) return;
+    try {
+      // Разом з рахунком видаляємо і його операції.
+      const txs = state.transactions.filter((t) => t.accountId === acc.id || t.toAccountId === acc.id);
+      for (let i = 0; i < txs.length; i += 400) {
+        const batch = fs.writeBatch(db);
+        txs.slice(i, i + 400).forEach((t) => batch.delete(fs.doc(db, "transactions", t.id)));
+        await batch.commit();
+      }
+      await fs.deleteDoc(fs.doc(db, "accounts", acc.id)); close(); toast("Рахунок видалено");
+    }
     catch (e) { error.textContent = "Не вдалося видалити: " + e.message; }
   } }, "Видалити рахунок") : null;
 
@@ -140,7 +149,7 @@ function openEditor(acc) {
     field("Назва", name),
     field("Тип", type),
     field("Валюта", currency),
-    field("Початковий баланс", initial, "Скільки грошей було на рахунку на момент початку обліку"),
+    field("Початковий баланс", initial, "Скільки грошей було на рахунку на момент початку обліку. Поточний баланс = початковий + усі операції."),
     valueField,
     h("div", { class: "field" }, h("span", {}, "Спільний доступ"), sharedList, trustedBox,
       !owner ? h("small", { class: "muted" }, "Керувати доступом може лише власник: " + acc.ownerEmail)

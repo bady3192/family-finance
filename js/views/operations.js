@@ -1,8 +1,114 @@
-// Екран «Операції» — буде зроблено на кроці 2.
-import { h } from "../ui.js";
+// Екран «Операції»: список з фільтрами за рахунком, категорією, періодом і автором.
+import { state, onChange } from "../state.js";
+import { convert } from "../currency.js";
+import { h, money, select } from "../ui.js";
+import { openOpEditor } from "./op-editor.js";
+
+// Фільтри запам'ятовуються, поки застосунок відкритий.
+const filters = { period: "month", account: "", category: "", author: "" };
+
+const PERIODS = [
+  ["month", "Цей місяць"], ["prev", "Минулий місяць"], ["3m", "Останні 3 місяці"],
+  ["year", "Цей рік"], ["all", "Весь час"]
+];
+
+function ymd(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+
+export function periodRange(p) {
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  if (p === "month") return [ymd(new Date(y, m, 1)), ymd(new Date(y, m + 1, 0))];
+  if (p === "prev") return [ymd(new Date(y, m - 1, 1)), ymd(new Date(y, m, 0))];
+  if (p === "3m") return [ymd(new Date(y, m - 2, 1)), ymd(new Date(y, m + 1, 0))];
+  if (p === "year") return [`${y}-01-01`, `${y}-12-31`];
+  return ["0000", "9999"];
+}
+
+export function filterTx(f) {
+  const [from, to] = periodRange(f.period);
+  return state.transactions.filter((t) =>
+    t.date >= from && t.date <= to &&
+    (!f.account || t.accountId === f.account || t.toAccountId === f.account) &&
+    (!f.category || t.category === f.category) &&
+    (!f.author || t.createdByEmail === f.author));
+}
+
+const fmtDate = (s) => new Date(s + "T00:00:00").toLocaleDateString("uk-UA", { weekday: "short", day: "numeric", month: "long" });
+
+export function txRow(t) {
+  const acc = state.accounts.find((a) => a.id === t.accountId);
+  const to = state.accounts.find((a) => a.id === t.toAccountId);
+  const cur = acc?.currency || "";
+  const title = t.type === "transfer" ? "🔁 Переказ" : (t.category || "Без категорії");
+  const sub = t.type === "transfer"
+    ? `${acc?.name || "?"} → ${to?.name || "інший рахунок"}`
+    : (acc?.name || "?");
+  const amountText = t.type === "expense" ? "−" + money(t.amount, cur)
+    : t.type === "income" ? "+" + money(t.amount, cur) : money(t.amount, cur);
+  const mine = t.createdByEmail === state.user.email;
+  return h("button", { class: "row", onclick: () => openOpEditor(t) },
+    h("span", { class: "row-main" },
+      h("span", { class: "row-title" }, title),
+      h("small", { class: "muted" }, sub + (mine ? "" : " · " + (t.createdByName || t.createdByEmail || "").split(" ")[0])),
+      t.comment ? h("small", { class: "muted comment" }, "💬 " + t.comment) : null),
+    h("span", { class: "row-amount " + (t.type === "expense" ? "neg" : t.type === "income" ? "pos" : "") },
+      amountText,
+      t.type === "transfer" && to && to.currency !== cur ? h("small", { class: "muted" }, "→ " + money(t.toAmount, to.currency)) : null));
+}
 
 export function render(el) {
-  el.append(
-    h("header", { class: "page-head" }, h("h1", {}, "Операції")),
-    h("section", { class: "card center muted" }, "Цей екран з'явиться на кроці 2: витрати, доходи, перекази і фільтри."));
+  const draw = () => {
+    el.innerHTML = "";
+    const base = state.settings.baseCurrency;
+
+    const mk = (key, options) => {
+      const s = select(options, filters[key]);
+      s.addEventListener("change", () => { filters[key] = s.value; draw(); });
+      return s;
+    };
+    const cats = [...new Set(state.transactions.map((t) => t.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, "uk"));
+    const authors = new Map();
+    state.transactions.forEach((t) => t.createdByEmail && authors.set(t.createdByEmail, t.createdByName || t.createdByEmail));
+
+    const list = filterTx(filters);
+    let exp = 0, inc = 0;
+    for (const t of list) {
+      if (t.type === "transfer") continue;
+      const v = convert(t.amount, state.accounts.find((a) => a.id === t.accountId)?.currency || base, base) || 0;
+      if (t.type === "expense") exp += v; else inc += v;
+    }
+
+    el.append(
+      h("header", { class: "page-head" },
+        h("h1", {}, "Операції"),
+        h("button", { class: "btn primary", onclick: () => openOpEditor(null, { accountId: filters.account || undefined }) }, "＋ Нова")),
+      h("section", { class: "card filters" },
+        mk("period", PERIODS),
+        mk("account", [["", "Усі рахунки"], ...state.accounts.map((a) => [a.id, a.name])]),
+        mk("category", [["", "Усі категорії"], ...cats.map((c) => [c, c])]),
+        mk("author", [["", "Усі автори"], ...[...authors].map(([e, n]) => [e, e === state.user.email ? "Я" : n])])),
+      h("section", { class: "card totals" },
+        h("div", {}, h("small", { class: "muted" }, "Витрати"), h("b", { class: "neg" }, money(exp, base))),
+        h("div", {}, h("small", { class: "muted" }, "Доходи"), h("b", { class: "pos" }, money(inc, base))),
+        h("div", {}, h("small", { class: "muted" }, "Різниця"), h("b", {}, money(inc - exp, base))))
+    );
+
+    if (!state.transactionsLoaded) { el.append(h("p", { class: "muted center" }, "Завантаження…")); return; }
+    if (!list.length) {
+      el.append(h("section", { class: "card center muted" },
+        state.transactions.length ? "За обраними фільтрами операцій немає." : "Операцій ще немає. Натисни «＋ Нова», щоб додати першу."));
+      return;
+    }
+
+    let curDate = null, group = null;
+    for (const t of list) {
+      if (t.date !== curDate) {
+        curDate = t.date;
+        group = h("section", { class: "list card" });
+        el.append(h("h2", { class: "section-title" }, fmtDate(t.date)), group);
+      }
+      group.append(txRow(t));
+    }
+  };
+  draw();
+  return onChange(draw);
 }

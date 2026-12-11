@@ -1,7 +1,9 @@
 // Екран «Головна»: загальний капітал, баланси рахунків, кнопка «Додати витрату».
 import { state, onChange, accountBalance, isIncluded } from "../state.js";
 import { convert, getRatesInfo } from "../currency.js";
-import { h, money, ACCOUNT_TYPES, toast } from "../ui.js";
+import { h, money, ACCOUNT_TYPES } from "../ui.js";
+import { openOpEditor } from "./op-editor.js";
+import { txRow } from "./operations.js";
 
 export function render(el) {
   const draw = () => {
@@ -45,7 +47,13 @@ export function render(el) {
         })));
     }
 
-    el.append(h("button", { class: "fab", onclick: () => toast("Додавання витрат з'явиться на кроці 2") }, "＋ Додати витрату"));
+    if (state.transactions.length) {
+      el.append(h("h2", { class: "section-title" }, "Останні операції"),
+        h("section", { class: "list card" }, state.transactions.slice(0, 5).map(txRow)),
+        h("a", { class: "more-link", href: "#/operations" }, "Усі операції →"));
+    }
+
+    el.append(h("button", { class: "fab", onclick: () => openOpEditor(null, { type: "expense" }) }, "＋ Додати витрату"));
   };
   draw();
   return onChange(draw);

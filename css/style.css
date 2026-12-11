@@ -108,3 +108,20 @@ input:focus, select:focus { outline: 2px solid var(--primary); border-color: tra
 .switch input:checked + .slider::before { transform: translateX(18px); }
 .trusted { margin-top: 10px; }
 .chip-add { border: 1px dashed var(--primary); background: transparent; color: var(--text); font: inherit; font-size: .9rem; cursor: pointer; }
+
+/* Операції */
+.seg { display: flex; background: var(--bg); border-radius: 12px; padding: 4px; gap: 4px; margin-bottom: 14px; }
+.seg button { flex: 1; border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 600; padding: 10px; border-radius: 9px; cursor: pointer; }
+.seg button.active { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.seg[data-type="expense"] button.active { color: var(--neg); }
+.seg[data-type="income"] button.active { color: var(--pos); }
+.amount-row { display: flex; align-items: baseline; gap: 8px; margin-bottom: 14px; border-bottom: 2px solid var(--primary); }
+.amount-input { font-size: 2rem; font-weight: 700; border: 0 !important; background: transparent !important; padding: 6px 0; outline: none !important; }
+.amount-cur { font-size: 1.3rem; color: var(--muted); font-weight: 600; }
+.filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px; }
+.filters select { padding: 10px; font-size: .9rem; }
+.totals { display: flex; justify-content: space-between; gap: 8px; padding: 12px 16px; }
+.totals div { display: flex; flex-direction: column; }
+.totals b { font-size: 1rem; white-space: nowrap; }
+.comment { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.more-link { display: block; text-align: right; color: var(--primary); font-weight: 600; margin: -4px 4px 12px; }
