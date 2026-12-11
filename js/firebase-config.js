@@ -1,14 +1,10 @@
-// ============================================================
-//  НАЛАШТУВАННЯ FIREBASE
-//  Встав сюди значення зі своєї консолі Firebase
-//  (Project settings → General → Your apps → Web app → SDK setup and configuration → Config).
-//  Ці ключі не є секретними: захист даних забезпечують правила Firestore (firestore.rules).
-// ============================================================
+// Налаштування Firebase (з консолі: Project settings → Your apps → Web app).
+// Ці ключі не є секретними: захист даних забезпечують правила Firestore (firestore.rules).
 export const firebaseConfig = {
-  apiKey: "ВСТАВ_СЮДИ",
-  authDomain: "ВСТАВ_СЮДИ.firebaseapp.com",
-  projectId: "ВСТАВ_СЮДИ",
-  storageBucket: "ВСТАВ_СЮДИ.appspot.com",
-  messagingSenderId: "ВСТАВ_СЮДИ",
-  appId: "ВСТАВ_СЮДИ"
+  apiKey: "AIzaSyDnTqSnqnHNtVwjrFJJX7Ft_eBUz5WgnAo",
+  authDomain: "family-finance-dceb8.firebaseapp.com",
+  projectId: "family-finance-dceb8",
+  storageBucket: "family-finance-dceb8.firebasestorage.app",
+  messagingSenderId: "1025918656441",
+  appId: "1:1025918656441:web:e544eafde2fb617d072068"
 };
