@@ -182,13 +182,18 @@ async function runScan(file, kind) {
     const last = state.accounts.find((a) => a.id === localStorage.getItem(LAST_ACC));
     let accountId = last?.id;
     if (r.currency && last?.currency !== r.currency) accountId = state.accounts.find((a) => a.currency === r.currency)?.id || accountId;
+    // Якщо на чеку видно останні 4 цифри картки — обираємо рахунок з цією карткою.
+    const last4 = String(r.cardLast4 || "").replace(/\D/g, "").slice(-4);
+    const byCard = last4.length === 4 ? state.accounts.find((a) => (a.cardMask || "").replace(/\D/g, "").endsWith(last4)) : null;
+    if (byCard) accountId = byCard.id;
     const comment = r.comment || r.merchant || "";
     openOpEditor(null, {
       type: r.type === "income" ? "income" : "expense",
       amount: typeof r.amount === "number" && r.amount > 0 ? r.amount : undefined,
       date: /^\d{4}-\d{2}-\d{2}$/.test(r.date || "") ? r.date : undefined,
       category: r.category, comment, accountId,
-      note: r.amount ? "✨ Розпізнано автоматично — перевір дані й натисни «Додати»." + (r.currency && !state.accounts.some((a) => a.id === accountId && a.currency === r.currency) ? ` Валюта на чеку: ${r.currency}.` : "")
+      note: r.amount ? "✨ Розпізнано автоматично — перевір дані й натисни «Додати»."
+        + (byCard ? ` Рахунок обрано за карткою •••• ${last4}.` : last4.length === 4 ? ` Картку •••• ${last4} не знайдено серед рахунків.` : "") + (r.currency && !state.accounts.some((a) => a.id === accountId && a.currency === r.currency) ? ` Валюта на чеку: ${r.currency}.` : "")
         : "Суму не вдалося прочитати — впиши її вручну."
     });
   } catch (e) {
