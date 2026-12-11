@@ -8,6 +8,7 @@ import * as accounts from "./views/accounts.js";
 import * as operations from "./views/operations.js";
 import * as stats from "./views/stats.js";
 import * as settings from "./views/settings.js";
+import * as join from "./views/join.js";
 
 const root = document.getElementById("app");
 
@@ -16,7 +17,8 @@ const ROUTES = {
   operations: { view: operations, label: "Операції", icon: "🧾" },
   stats: { view: stats, label: "Статистика", icon: "📊" },
   accounts: { view: accounts, label: "Рахунки", icon: "💼" },
-  settings: { view: settings, label: "Налаштування", icon: "⚙️" }
+  settings: { view: settings, label: "Налаштування", icon: "⚙️" },
+  join: { view: join, hidden: true }
 };
 
 function currentRoute() {
@@ -40,7 +42,7 @@ function render() {
   const route = currentRoute();
   const main = h("main", { class: "content" });
   const nav = h("nav", { class: "tabbar" },
-    Object.entries(ROUTES).map(([key, r]) =>
+    Object.entries(ROUTES).filter(([, r]) => !r.hidden).map(([key, r]) =>
       h("a", { href: `#/${key}`, class: key === route ? "active" : "" },
         h("span", { class: "tab-icon" }, r.icon), h("span", { class: "tab-label" }, r.label))));
   root.append(main, nav);
@@ -66,7 +68,9 @@ function loginScreen() {
   return h("div", { class: "login" },
     h("img", { src: "icon.svg", class: "login-logo", alt: "" }),
     h("h1", {}, "Сімейні фінанси"),
-    h("p", { class: "muted" }, "Облік рахунків, витрат і доходів для всієї родини."),
+    h("p", { class: "muted" }, currentRoute() === "join"
+      ? "Тебе запросили до спільного рахунку. Увійди через Google, щоб прийняти запрошення."
+      : "Облік рахунків, витрат і доходів для всієї родини."),
     btn, err);
 }
 

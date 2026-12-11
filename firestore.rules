@@ -7,6 +7,14 @@ service cloud.firestore {
     function signedIn() { return request.auth != null && request.auth.token.email != null; }
     function myEmail() { return request.auth.token.email.lower(); }
     function accountData(id) { return get(/databases/$(database)/documents/accounts/$(id)).data; }
+    function validInvite(token, accountId) {
+      return token is string
+        && exists(/databases/$(database)/documents/invites/$(token))
+        && get(/databases/$(database)/documents/invites/$(token)).data.accountId == accountId
+        && get(/databases/$(database)/documents/invites/$(token)).data.used == false
+        && get(/databases/$(database)/documents/invites/$(token)).data.expiresAt > request.time;
+    }
+
     function isAccountMember(id) {
       return id is string && exists(/databases/$(database)/documents/accounts/$(id))
         && myEmail() in accountData(id).members;
@@ -37,6 +45,33 @@ service cloud.firestore {
                .hasOnly(['name', 'type', 'currency', 'initialBalance', 'currentValue', 'valueUpdatedAt', 'updatedAt'])
         );
 
+      // Приєднання за посиланням-запрошенням: людина додає ЛИШЕ свій email,
+      // і лише якщо має дійсне, невикористане запрошення саме до цього рахунку.
+      allow update: if signedIn() && !(myEmail() in resource.data.members)
+        && validInvite(request.resource.data.joinedVia, accountId)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['members', 'sharedWith', 'joinedVia', 'updatedAt'])
+        && request.resource.data.members.toSet() == resource.data.members.toSet().union([myEmail()].toSet())
+        && request.resource.data.sharedWith.toSet() == resource.data.sharedWith.toSet().union([myEmail()].toSet());
+
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+    }
+
+    // Запрошення за посиланням. Код у посиланні — секретний, тому читати можна
+    // лише конкретне запрошення за його кодом (список усіх запрошень недоступний).
+    match /invites/{token} {
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.used == false
+        && get(/databases/$(database)/documents/accounts/$(request.resource.data.accountId)).data.ownerId == request.auth.uid;
+      // Позначити використаним може лише той, хто щойно приєднався (в тій самій операції).
+      allow update: if signedIn()
+        && resource.data.used == false
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used', 'usedBy', 'usedAt'])
+        && request.resource.data.used == true
+        && request.resource.data.usedBy == myEmail()
+        && myEmail() in getAfter(/databases/$(database)/documents/accounts/$(resource.data.accountId)).data.members;
       allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
     }
 

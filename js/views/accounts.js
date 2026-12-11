@@ -1,6 +1,7 @@
 // Екран «Рахунки»: створення, редагування, спільний доступ.
 import { db, fs } from "../firebase.js";
 import { state, onChange, accountBalance, isOwner } from "../state.js";
+import { shareInvite } from "../invites.js";
 import { h, money, ACCOUNT_TYPES, CURRENCIES, sheet, field, select, parseAmount, toast, confirmBox } from "../ui.js";
 
 export function render(el) {
@@ -122,8 +123,15 @@ function openEditor(acc) {
     field("Початковий баланс", initial, "Скільки грошей було на рахунку на момент початку обліку"),
     valueField,
     h("div", { class: "field" }, h("span", {}, "Спільний доступ"), sharedList,
-      owner ? h("div", { class: "inline" }, emailInput, h("button", { type: "button", class: "btn", onclick: addEmail }, "Додати"))
-        : h("small", { class: "muted" }, "Керувати доступом може лише власник: " + acc.ownerEmail)),
+      !owner ? h("small", { class: "muted" }, "Керувати доступом може лише власник: " + acc.ownerEmail)
+        : isNew ? h("small", { class: "muted" }, "Після створення рахунку тут з'явиться кнопка «Запросити через месенджер».")
+        : h("button", { type: "button", class: "btn primary share-btn", onclick: async (e) => {
+            const b = e.currentTarget; b.disabled = true;
+            try { await shareInvite(acc); } catch (err) { error.textContent = "Не вдалося створити запрошення: " + err.message; }
+            b.disabled = false;
+          } }, "📤 Запросити через месенджер"),
+      owner ? h("details", { class: "alt-share" }, h("summary", {}, "або додати за email"),
+        h("div", { class: "inline" }, emailInput, h("button", { type: "button", class: "btn", onclick: addEmail }, "Додати"))) : null),
     error, save, del
   ]);
 }

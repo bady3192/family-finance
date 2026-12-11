@@ -48,7 +48,11 @@ export function toast(text) {
 
 // Відкриває вікно знизу екрана (зручно на телефоні). Повертає функцію закриття.
 export function sheet(title, content) {
-  const close = () => { overlay.remove(); document.body.classList.remove("no-scroll"); };
+  const close = () => {
+    overlay.remove(); document.body.classList.remove("no-scroll");
+    window.removeEventListener("hashchange", close);
+  };
+  window.addEventListener("hashchange", close); // перехід на інший екран закриває вікно
   const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
     h("div", { class: "sheet" },
       h("div", { class: "sheet-head" },

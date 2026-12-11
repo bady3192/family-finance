@@ -88,3 +88,6 @@ input:focus, select:focus { outline: 2px solid var(--primary); border-color: tra
 
 .login { max-width: 420px; margin: 0 auto; min-height: 100vh; padding: 24px; display: flex; flex-direction: column; justify-content: center; text-align: center; gap: 8px; }
 .login-logo { width: 96px; height: 96px; margin: 0 auto 12px; }
+.share-btn { width: 100%; margin-top: 10px; }
+.alt-share { margin-top: 10px; }
+.alt-share summary { color: var(--muted); cursor: pointer; font-size: .9rem; }
