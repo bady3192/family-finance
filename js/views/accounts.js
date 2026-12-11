@@ -38,6 +38,7 @@ export function render(el) {
             h("button", { class: "row", onclick: () => openEditor(a) },
               h("span", { class: "row-main" },
                 h("span", { class: "row-title" }, a.name),
+                a.cardMask ? h("small", { class: "muted card-mask" }, "💳 " + a.cardMask) : null,
                 h("small", { class: "muted" },
                   isOwner(a) ? (a.sharedWith?.length ? "👥 спільний: " + a.sharedWith.join(", ") : "особистий")
                     : "👥 власник: " + a.ownerEmail)),
@@ -57,6 +58,24 @@ function openEditor(acc) {
   const type = select(Object.entries(ACCOUNT_TYPES).map(([k, v]) => [k, v.icon + " " + v.label]), acc?.type || "bank");
   const currency = select(CURRENCIES.map((c) => [c, c]), acc?.currency || state.settings.baseCurrency);
   const initial = h("input", { type: "text", inputmode: "decimal", value: acc ? String(acc.initialBalance ?? 0) : "", placeholder: "0" });
+  // Номер карти: зберігаємо ЛИШЕ перші 4 і останні 4 цифри (повний номер нікуди не відправляється).
+  let cardMask = acc?.cardMask || "";
+  const cardInput = h("input", { type: "text", inputmode: "numeric", autocomplete: "off", maxlength: 23,
+    value: cardMask, placeholder: "Напр., 5168 7573 1234 5678", disabled: owner ? null : true });
+  const maskCard = () => {
+    const raw = cardInput.value.trim();
+    if (!raw) { cardMask = ""; return true; }
+    if (raw === cardMask) return true; // не змінювали
+    const d = raw.replace(/\D/g, "");
+    if (d.length < 8) { toast("Введи щонайменше перші 4 і останні 4 цифри"); return false; }
+    cardMask = `${d.slice(0, 4)} •••• •••• ${d.slice(-4)}`;
+    cardInput.value = cardMask; // одразу ховаємо повний номер з екрана
+    return true;
+  };
+  cardInput.addEventListener("blur", maskCard);
+  cardInput.addEventListener("focus", () => { if (cardInput.value === cardMask && cardMask) cardInput.select(); });
+  const cardField = field("Номер карти", cardInput, owner ? "Збережуться лише перші 4 і останні 4 цифри" : "Змінити може лише власник");
+
   const currentValue = h("input", { type: "text", inputmode: "decimal", value: acc?.currentValue ?? "", placeholder: "Напр., 10500" });
   const valueField = field("Поточна вартість (для інвестицій)", currentValue,
     acc?.valueUpdatedAt ? "Оновлено: " + acc.valueUpdatedAt.toDate().toLocaleDateString("uk-UA") : "Онови вручну, коли змінюється вартість портфеля");
@@ -102,6 +121,7 @@ function openEditor(acc) {
     const init = initial.value.trim() === "" ? 0 : parseAmount(initial.value);
     if (!name.value.trim()) { error.textContent = "Вкажи назву рахунку"; return; }
     if (Number.isNaN(init)) { error.textContent = "Початковий баланс має бути числом"; return; }
+    if (!maskCard()) return;
     const data = {
       name: name.value.trim(), type: type.value, currency: currency.value,
       initialBalance: init, updatedAt: fs.serverTimestamp()
@@ -115,13 +135,13 @@ function openEditor(acc) {
     try {
       if (isNew) {
         await fs.addDoc(fs.collection(db, "accounts"), {
-          ...data, ownerId: state.user.uid, ownerEmail: state.user.email,
+          ...data, cardMask, ownerId: state.user.uid, ownerEmail: state.user.email,
           sharedWith: shared, members: [state.user.email, ...shared],
           source: "manual", // пізніше: "mbank" / "privatbank" / "monobank"
           createdAt: fs.serverTimestamp()
         });
       } else {
-        if (owner) Object.assign(data, { sharedWith: shared, members: [acc.ownerEmail, ...shared] });
+        if (owner) Object.assign(data, { sharedWith: shared, members: [acc.ownerEmail, ...shared], cardMask });
         await fs.updateDoc(fs.doc(db, "accounts", acc.id), data);
       }
       close(); toast("Збережено");
@@ -149,6 +169,7 @@ function openEditor(acc) {
     field("Назва", name),
     field("Тип", type),
     field("Валюта", currency),
+    cardField,
     field("Початковий баланс", initial, "Скільки грошей було на рахунку на момент початку обліку. Поточний баланс = початковий + усі операції."),
     valueField,
     h("div", { class: "field" }, h("span", {}, "Спільний доступ"), sharedList, trustedBox,
