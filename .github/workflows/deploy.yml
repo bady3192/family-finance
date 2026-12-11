@@ -23,6 +23,12 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Add version to file links (so phones always load the newest code)
+        run: |
+          V=${GITHUB_SHA::8}
+          find js -name '*.js' -print0 | xargs -0 perl -pi -e 's/(["\x27])(\.{1,2}\/[^"\x27]+\.js)\1/$1$2?v='"$V"'$1/g'
+          perl -pi -e 's/"(js\/app\.js|css\/style\.css)"/"$1?v='"$V"'"/g' index.html
+          grep -n "?v=" index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
