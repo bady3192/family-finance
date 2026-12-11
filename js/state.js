@@ -114,6 +114,9 @@ export function saveSettings(patch) {
 // Як операція змінює баланс рахунку.
 export function txEffect(t, accountId) {
   let v = 0;
+  // Купівля/продаж паперів: гроші рухаються лише на грошовому рахунку,
+  // вартість активу рахується як кількість × поточна ціна.
+  if (t.type === "trade") return t.accountId === accountId ? (t.side === "sell" ? t.amount : -t.amount) : 0;
   if (t.accountId === accountId) v += t.type === "income" ? t.amount : -t.amount;
   if (t.type === "transfer" && t.toAccountId === accountId) v += (t.toAmount ?? t.amount);
   return v;

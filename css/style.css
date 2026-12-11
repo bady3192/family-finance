@@ -137,3 +137,7 @@ input:focus, select:focus { outline: 2px solid var(--primary); border-color: tra
 .card-mask { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .inv-summary { margin: -4px 0 14px; font-size: .9rem; color: var(--muted); }
+.quick-actions { display: flex; gap: 8px; margin: 4px 0 8px; }
+.btn.quick { flex: 1; padding: 12px; }
+.kv { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 10px; }
+.kv b { text-align: right; }

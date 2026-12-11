@@ -3,6 +3,7 @@ import { state, onChange } from "../state.js";
 import { convert } from "../currency.js";
 import { h, money, select } from "../ui.js";
 import { openOpEditor } from "./op-editor.js";
+import { openTradeView } from "./trade.js";
 
 // Фільтри запам'ятовуються, поки застосунок відкритий.
 const filters = { period: "month", account: "", category: "", author: "" };
@@ -34,7 +35,20 @@ export function filterTx(f) {
 
 const fmtDate = (s) => new Date(s + "T00:00:00").toLocaleDateString("uk-UA", { weekday: "short", day: "numeric", month: "long" });
 
+function tradeRow(t) {
+  const asset = state.accounts.find((a) => a.id === t.toAccountId);
+  const acc = state.accounts.find((a) => a.id === t.accountId);
+  const buy = t.side === "buy";
+  return h("button", { class: "row", onclick: () => openTradeView(t) },
+    h("span", { class: "row-main" },
+      h("span", { class: "row-title" }, (buy ? "📈 Купівля: " : "📉 Продаж: ") + (asset?.name || "актив")),
+      h("small", { class: "muted" }, `${t.quantity} шт × ${money(t.price, t.tradeCurrency)} · ${acc?.name || "?"}`),
+      t.comment ? h("small", { class: "muted comment" }, "💬 " + t.comment) : null),
+    h("span", { class: "row-amount " + (buy ? "neg" : "pos") }, (buy ? "−" : "+") + money(t.amount, acc?.currency || "")));
+}
+
 export function txRow(t) {
+  if (t.type === "trade") return tradeRow(t);
   const acc = state.accounts.find((a) => a.id === t.accountId);
   const to = state.accounts.find((a) => a.id === t.toAccountId);
   const cur = acc?.currency || "";
@@ -72,7 +86,7 @@ export function render(el) {
     const list = filterTx(filters);
     let exp = 0, inc = 0;
     for (const t of list) {
-      if (t.type === "transfer") continue;
+      if (t.type === "transfer" || t.type === "trade") continue;
       const v = convert(t.amount, state.accounts.find((a) => a.id === t.accountId)?.currency || base, base) || 0;
       if (t.type === "expense") exp += v; else inc += v;
     }

@@ -3,6 +3,7 @@ import { state, onChange, accountBalance, isIncluded } from "../state.js";
 import { convert, getRatesInfo } from "../currency.js";
 import { h, money } from "../ui.js";
 import { openAddMenu } from "./op-editor.js";
+import { openTrade } from "./trade.js";
 import { txRow } from "./operations.js";
 
 export function render(el) {
@@ -31,6 +32,11 @@ export function render(el) {
       el.append(h("section", { class: "card center" },
         h("p", {}, "У тебе ще немає рахунків."),
         h("a", { class: "btn primary", href: "#/accounts" }, "Створити перший рахунок")));
+    }
+
+    if (state.accounts.length) {
+      el.append(h("div", { class: "quick-actions" },
+        h("button", { class: "btn quick", onclick: () => openTrade({ side: "buy" }) }, "📈 Купівля / продаж паперів")));
     }
 
     if (state.transactions.length) {
