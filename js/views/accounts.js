@@ -124,12 +124,12 @@ function openEditor(acc) {
     valueField,
     h("div", { class: "field" }, h("span", {}, "Спільний доступ"), sharedList,
       !owner ? h("small", { class: "muted" }, "Керувати доступом може лише власник: " + acc.ownerEmail)
-        : isNew ? h("small", { class: "muted" }, "Після створення рахунку тут з'явиться кнопка «Запросити через месенджер».")
+        : isNew ? h("small", { class: "muted" }, "Після створення рахунку тут з'явиться кнопка «Поділитись доступом».")
         : h("button", { type: "button", class: "btn primary share-btn", onclick: async (e) => {
             const b = e.currentTarget; b.disabled = true;
             try { await shareInvite(acc); } catch (err) { error.textContent = "Не вдалося створити запрошення: " + err.message; }
             b.disabled = false;
-          } }, "📤 Запросити через месенджер"),
+          } }, "📤 Поділитись доступом"),
       owner ? h("details", { class: "alt-share" }, h("summary", {}, "або додати за email"),
         h("div", { class: "inline" }, emailInput, h("button", { type: "button", class: "btn", onclick: addEmail }, "Додати"))) : null),
     error, save, del
