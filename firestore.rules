@@ -1,0 +1,64 @@
+rules_version = '2';
+// Правила безпеки: кожен бачить і змінює лише свої рахунки
+// та ті, до яких йому надали доступ (його email є в списку members).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null && request.auth.token.email != null; }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function accountData(id) { return get(/databases/$(database)/documents/accounts/$(id)).data; }
+    function isAccountMember(id) {
+      return id is string && exists(/databases/$(database)/documents/accounts/$(id))
+        && myEmail() in accountData(id).members;
+    }
+
+    // Профіль і налаштування: лише сам користувач.
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Рахунки
+    match /accounts/{accountId} {
+      allow read: if signedIn() && myEmail() in resource.data.members;
+
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerEmail == myEmail()
+        && request.resource.data.members is list
+        && myEmail() in request.resource.data.members;
+
+      // Власник змінює все (крім власника); учасник — лише назву, тип, баланс, вартість.
+      allow update: if signedIn() && myEmail() in resource.data.members
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.ownerEmail == resource.data.ownerEmail
+        && (
+          (resource.data.ownerId == request.auth.uid && resource.data.ownerEmail in request.resource.data.members)
+          || request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['name', 'type', 'currency', 'initialBalance', 'currentValue', 'valueUpdatedAt', 'updatedAt'])
+        );
+
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+    }
+
+    // Операції (витрати, доходи, перекази).
+    // У кожній операції зберігається список members — хто має доступ до її рахунку(ів).
+    match /transactions/{txId} {
+      allow read: if signedIn() && myEmail() in resource.data.members;
+
+      allow create: if signedIn()
+        && myEmail() in request.resource.data.members
+        && isAccountMember(request.resource.data.accountId)
+        && (request.resource.data.get('toAccountId', null) == null
+            || isAccountMember(request.resource.data.toAccountId));
+
+      allow update: if signedIn()
+        && myEmail() in resource.data.members
+        && myEmail() in request.resource.data.members
+        && isAccountMember(request.resource.data.accountId)
+        && (request.resource.data.get('toAccountId', null) == null
+            || isAccountMember(request.resource.data.toAccountId));
+
+      allow delete: if signedIn() && myEmail() in resource.data.members;
+    }
+  }
+}

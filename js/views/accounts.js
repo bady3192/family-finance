@@ -1,0 +1,129 @@
+// Екран «Рахунки»: створення, редагування, спільний доступ.
+import { db, fs } from "../firebase.js";
+import { state, onChange, accountBalance, isOwner } from "../state.js";
+import { h, money, ACCOUNT_TYPES, CURRENCIES, sheet, field, select, parseAmount, toast, confirmBox } from "../ui.js";
+
+export function render(el) {
+  const draw = () => {
+    el.innerHTML = "";
+    el.append(
+      h("header", { class: "page-head" },
+        h("h1", {}, "Рахунки"),
+        h("button", { class: "btn primary", onclick: () => openEditor(null) }, "＋ Новий")));
+
+    if (!state.accountsLoaded) { el.append(h("p", { class: "muted center" }, "Завантаження…")); return; }
+    if (!state.accounts.length) {
+      el.append(h("section", { class: "card" },
+        h("p", {}, "Додай свої рахунки. Наприклад:"),
+        h("ul", { class: "muted" },
+          h("li", {}, "mBank — банківський, PLN"),
+          h("li", {}, "ПриватБанк — банківський, UAH"),
+          h("li", {}, "Монобанк — банківський, UAH"),
+          h("li", {}, "Готівка — готівка"),
+          h("li", {}, "XTB — інвестиційний"),
+          h("li", {}, "Інжур — інвестиційний, UAH"))));
+      return;
+    }
+
+    for (const [type, info] of Object.entries(ACCOUNT_TYPES)) {
+      const list = state.accounts.filter((a) => a.type === type);
+      if (!list.length) continue;
+      el.append(h("h2", { class: "section-title" }, info.icon + " " + info.label),
+        h("section", { class: "list card" }, list.map((a) =>
+          h("button", { class: "row", onclick: () => openEditor(a) },
+            h("span", { class: "row-main" },
+              h("span", { class: "row-title" }, a.name),
+              h("small", { class: "muted" },
+                isOwner(a) ? (a.sharedWith?.length ? "👥 спільний: " + a.sharedWith.join(", ") : "особистий")
+                  : "👥 власник: " + a.ownerEmail)),
+            h("span", { class: "row-amount" + (accountBalance(a) < 0 ? " neg" : "") }, money(accountBalance(a), a.currency))))));
+    }
+  };
+  draw();
+  return onChange(draw);
+}
+
+function openEditor(acc) {
+  const isNew = !acc;
+  const owner = isNew || isOwner(acc);
+  const name = h("input", { type: "text", value: acc?.name || "", placeholder: "Напр., Монобанк", maxlength: 60 });
+  const type = select(Object.entries(ACCOUNT_TYPES).map(([k, v]) => [k, v.icon + " " + v.label]), acc?.type || "bank");
+  const currency = select(CURRENCIES.map((c) => [c, c]), acc?.currency || state.settings.baseCurrency);
+  const initial = h("input", { type: "text", inputmode: "decimal", value: acc ? String(acc.initialBalance ?? 0) : "", placeholder: "0" });
+  const currentValue = h("input", { type: "text", inputmode: "decimal", value: acc?.currentValue ?? "", placeholder: "Напр., 10500" });
+  const valueField = field("Поточна вартість (для інвестицій)", currentValue,
+    acc?.valueUpdatedAt ? "Оновлено: " + acc.valueUpdatedAt.toDate().toLocaleDateString("uk-UA") : "Онови вручну, коли змінюється вартість портфеля");
+  const syncType = () => { valueField.style.display = type.value === "investment" ? "" : "none"; };
+  type.addEventListener("change", syncType); syncType();
+
+  // Спільний доступ (лише для власника)
+  let shared = [...(acc?.sharedWith || [])];
+  const sharedList = h("div", { class: "chips" });
+  const drawShared = () => {
+    sharedList.innerHTML = "";
+    if (!shared.length) sharedList.append(h("small", { class: "muted" }, "Поки що доступ має лише власник."));
+    shared.forEach((em) => sharedList.append(h("span", { class: "chip" }, em,
+      owner ? h("button", { type: "button", onclick: () => { shared = shared.filter((x) => x !== em); drawShared(); } }, "✕") : null)));
+  };
+  drawShared();
+  const emailInput = h("input", { type: "email", placeholder: "email дружини / чоловіка (Gmail)", autocapitalize: "off" });
+  const addEmail = () => {
+    const em = emailInput.value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { toast("Перевір email"); return; }
+    if (em === state.user.email) { toast("Це твій власний email"); return; }
+    if (!shared.includes(em)) shared.push(em);
+    emailInput.value = ""; drawShared();
+  };
+
+  const error = h("p", { class: "error" });
+  const save = h("button", { class: "btn primary big", onclick: async () => {
+    error.textContent = "";
+    const init = initial.value.trim() === "" ? 0 : parseAmount(initial.value);
+    if (!name.value.trim()) { error.textContent = "Вкажи назву рахунку"; return; }
+    if (Number.isNaN(init)) { error.textContent = "Початковий баланс має бути числом"; return; }
+    const data = {
+      name: name.value.trim(), type: type.value, currency: currency.value,
+      initialBalance: init, updatedAt: fs.serverTimestamp()
+    };
+    if (type.value === "investment" && currentValue.value.trim() !== "") {
+      const cv = parseAmount(currentValue.value);
+      if (Number.isNaN(cv)) { error.textContent = "Поточна вартість має бути числом"; return; }
+      if (cv !== acc?.currentValue) { data.currentValue = cv; data.valueUpdatedAt = fs.serverTimestamp(); }
+    }
+    save.disabled = true;
+    try {
+      if (isNew) {
+        await fs.addDoc(fs.collection(db, "accounts"), {
+          ...data, ownerId: state.user.uid, ownerEmail: state.user.email,
+          sharedWith: shared, members: [state.user.email, ...shared],
+          source: "manual", // пізніше: "mbank" / "privatbank" / "monobank"
+          createdAt: fs.serverTimestamp()
+        });
+      } else {
+        if (owner) Object.assign(data, { sharedWith: shared, members: [acc.ownerEmail, ...shared] });
+        await fs.updateDoc(fs.doc(db, "accounts", acc.id), data);
+      }
+      close(); toast("Збережено");
+    } catch (e) {
+      console.error(e); error.textContent = "Не вдалося зберегти: " + e.message; save.disabled = false;
+    }
+  } }, isNew ? "Створити рахунок" : "Зберегти");
+
+  const del = !isNew && owner ? h("button", { class: "btn danger", onclick: async () => {
+    if (!confirmBox(`Видалити рахунок «${acc.name}»? Цю дію не можна скасувати.`)) return;
+    try { await fs.deleteDoc(fs.doc(db, "accounts", acc.id)); close(); toast("Рахунок видалено"); }
+    catch (e) { error.textContent = "Не вдалося видалити: " + e.message; }
+  } }, "Видалити рахунок") : null;
+
+  const close = sheet(isNew ? "Новий рахунок" : acc.name, [
+    field("Назва", name),
+    field("Тип", type),
+    field("Валюта", currency),
+    field("Початковий баланс", initial, "Скільки грошей було на рахунку на момент початку обліку"),
+    valueField,
+    h("div", { class: "field" }, h("span", {}, "Спільний доступ"), sharedList,
+      owner ? h("div", { class: "inline" }, emailInput, h("button", { type: "button", class: "btn", onclick: addEmail }, "Додати"))
+        : h("small", { class: "muted" }, "Керувати доступом може лише власник: " + acc.ownerEmail)),
+    error, save, del
+  ]);
+}
