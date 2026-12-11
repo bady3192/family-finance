@@ -39,6 +39,7 @@ export function render(el) {
               h("span", { class: "row-main" },
                 h("span", { class: "row-title" }, a.name),
                 a.cardMask ? h("small", { class: "muted card-mask" }, "💳 " + a.cardMask) : null,
+                a.type === "investment" && a.quantity ? h("small", { class: "muted" }, invLine(a)) : null,
                 h("small", { class: "muted" },
                   isOwner(a) ? (a.sharedWith?.length ? "👥 спільний: " + a.sharedWith.join(", ") : "особистий")
                     : "👥 власник: " + a.ownerEmail)),
@@ -101,11 +102,37 @@ function openEditor(acc) {
     h("div", { class: "inline", style: "margin-top:0" }, isinInput, h("button", { type: "button", class: "btn", onclick: () => { lookedUp = ""; doLookup(); } }, "Знайти")),
     isinStatus);
 
-  const currentValue = h("input", { type: "text", inputmode: "decimal", value: acc?.currentValue ?? "", placeholder: "Напр., 10500" });
-  const valueField = field("Поточна вартість (для інвестицій)", currentValue,
-    acc?.valueUpdatedAt ? "Оновлено: " + acc.valueUpdatedAt.toDate().toLocaleDateString("uk-UA") : "Онови вручну, коли змінюється вартість портфеля");
+  // Інвестиції: стартова ціна × кількість = початкова вартість; поточна ціна × кількість = поточна вартість.
+  const num = (v) => (v === undefined || v === null ? "" : String(v));
+  const startPrice = h("input", { type: "text", inputmode: "decimal", value: num(acc?.startPrice), placeholder: "Ціна за 1 шт. при купівлі" });
+  const quantity = h("input", { type: "text", inputmode: "decimal", value: num(acc?.quantity), placeholder: "Скільки штук / паїв" });
+  const currentPrice = h("input", { type: "text", inputmode: "decimal", value: num(acc?.currentPrice), placeholder: "Ціна за 1 шт. зараз" });
+  const invSummary = h("p", { class: "inv-summary" });
+  const priceDate = acc?.priceUpdatedAt?.toDate ? "Оновлено: " + acc.priceUpdatedAt.toDate().toLocaleDateString("uk-UA") : "Онови, коли зміниться ціна";
+  const invBox = h("div", { class: "inv-box" },
+    h("div", { class: "grid2" }, field("Стартова ціна", startPrice), field("Кількість", quantity)),
+    field("Поточна ціна активу", currentPrice, priceDate),
+    invSummary);
+  const calcInv = () => {
+    const sp = parseAmount(startPrice.value), q = parseAmount(quantity.value), cp = parseAmount(currentPrice.value);
+    const cur = currency.value;
+    const parts = [];
+    if (sp > 0 && q > 0) parts.push(`Вкладено: ${money(sp * q, cur)}`);
+    if (cp > 0 && q > 0) parts.push(`Зараз: ${money(cp * q, cur)}`);
+    if (sp > 0 && cp > 0 && q > 0) {
+      const diff = (cp - sp) * q, pct = ((cp - sp) / sp) * 100;
+      parts.push(`${diff >= 0 ? "📈 +" : "📉 "}${money(diff, cur)} (${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%)`);
+    }
+    invSummary.textContent = parts.join(" · ");
+  };
+  [startPrice, quantity, currentPrice].forEach((i) => i.addEventListener("input", calcInv));
+  currency.addEventListener("change", calcInv);
+  calcInv();
+  const initialField = field("Початковий баланс", initial, "Скільки грошей було на рахунку на момент початку обліку. Поточний баланс = початковий + усі операції.");
   const syncType = () => {
-    valueField.style.display = isinField.style.display = type.value === "investment" ? "" : "none";
+    const inv = type.value === "investment";
+    invBox.style.display = isinField.style.display = inv ? "" : "none";
+    initialField.style.display = inv ? "none" : "";
     cardField.style.display = type.value === "bank" ? "" : "none";
   };
   type.addEventListener("change", syncType); syncType();
@@ -146,7 +173,7 @@ function openEditor(acc) {
   const error = h("p", { class: "error" });
   const save = h("button", { class: "btn primary big", onclick: async () => {
     error.textContent = "";
-    const init = initial.value.trim() === "" ? 0 : parseAmount(initial.value);
+    const init = type.value === "investment" || initial.value.trim() === "" ? 0 : parseAmount(initial.value);
     if (!name.value.trim()) { error.textContent = "Вкажи назву рахунку"; return; }
     if (Number.isNaN(init)) { error.textContent = "Початковий баланс має бути числом"; return; }
     if (!maskCard()) return;
@@ -157,10 +184,18 @@ function openEditor(acc) {
     };
     const newIsin = type.value === "investment" && isinVal ? isinVal : null;
     if (newIsin !== (acc?.isin ?? null)) data.isin = newIsin;
-    if (type.value === "investment" && currentValue.value.trim() !== "") {
-      const cv = parseAmount(currentValue.value);
-      if (Number.isNaN(cv)) { error.textContent = "Поточна вартість має бути числом"; return; }
-      if (cv !== acc?.currentValue) { data.currentValue = cv; data.valueUpdatedAt = fs.serverTimestamp(); }
+    if (type.value === "investment") {
+      const sp = startPrice.value.trim() === "" ? null : parseAmount(startPrice.value);
+      const q = quantity.value.trim() === "" ? null : parseAmount(quantity.value);
+      const cp = currentPrice.value.trim() === "" ? null : parseAmount(currentPrice.value);
+      if ([sp, q, cp].some((v) => v !== null && !(v >= 0))) { error.textContent = "Ціна і кількість мають бути числами"; return; }
+      if (sp === null || q === null) { error.textContent = "Вкажи стартову ціну і кількість"; return; }
+      data.startPrice = sp; data.quantity = q;
+      data.initialBalance = Math.round(sp * q * 100) / 100;
+      if (cp !== null && (cp !== acc?.currentPrice || q !== acc?.quantity)) {
+        data.currentPrice = cp; data.priceUpdatedAt = fs.serverTimestamp();
+        data.currentValue = Math.round(cp * q * 100) / 100; data.valueUpdatedAt = fs.serverTimestamp();
+      }
     }
     save.disabled = true;
     try {
@@ -202,8 +237,8 @@ function openEditor(acc) {
     isinField,
     field("Валюта", currency),
     cardField,
-    field("Початковий баланс", initial, "Скільки грошей було на рахунку на момент початку обліку. Поточний баланс = початковий + усі операції."),
-    valueField,
+    initialField,
+    invBox,
     h("div", { class: "field" }, h("span", {}, "Спільний доступ"), sharedList, trustedBox,
       !owner ? h("small", { class: "muted" }, "Керувати доступом може лише власник: " + acc.ownerEmail)
         : isNew ? h("small", { class: "muted" }, "Після створення рахунку тут з'явиться кнопка «Поділитись доступом».")
@@ -216,4 +251,14 @@ function openEditor(acc) {
         h("div", { class: "inline" }, emailInput, h("button", { type: "button", class: "btn", onclick: addEmail }, "Додати"))) : null),
     error, save, del
   ]);
+}
+
+function invLine(a) {
+  const price = a.currentPrice ?? a.startPrice;
+  let t = `${a.quantity} шт × ${money(price, a.currency)}`;
+  if (a.startPrice > 0 && a.currentPrice > 0) {
+    const pct = ((a.currentPrice - a.startPrice) / a.startPrice) * 100;
+    t += ` · ${pct >= 0 ? "📈 +" : "📉 "}${pct.toFixed(1)}%`;
+  }
+  return t;
 }
