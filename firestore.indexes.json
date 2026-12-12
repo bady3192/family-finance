@@ -1,0 +1,13 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "transactions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "arrayConfig": "CONTAINS", "fieldPath": "members" },
+        { "order": "ASCENDING", "fieldPath": "date" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

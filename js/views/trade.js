@@ -2,7 +2,7 @@
 // Операція змінює кількість активу на інвестиційному рахунку
 // і списує / зараховує гроші на звичайному рахунку (картка, готівка).
 import { db, fs } from "../firebase.js";
-import { state, txMembers } from "../state.js";
+import { state, txMembers, closedDeltas, applyClosedDeltas } from "../state.js";
 import { convert } from "../currency.js";
 import { h, sheet, field, select, parseAmount, toast, confirmBox, money, ACCOUNT_TYPES } from "../ui.js";
 import { todayStr } from "./op-editor.js";
@@ -100,7 +100,7 @@ export function openTrade(defaults = {}) {
     };
 
     const batch = fs.writeBatch(db);
-    batch.set(fs.doc(fs.collection(db, "transactions")), {
+    const txData = {
       type: "trade", side, amount: moneySum, accountId: m.id, toAccountId: a.id,
       quantity: q, price: p, fee: f, tradeAmount: total, tradeCurrency: a.currency,
       prevStartPrice: sp,
@@ -108,8 +108,10 @@ export function openTrade(defaults = {}) {
       members: txMembers(m.id, a.id),
       createdBy: state.user.uid, createdByName: state.user.name, createdByEmail: state.user.email,
       createdAt: fs.serverTimestamp(), updatedAt: fs.serverTimestamp(), source: "manual"
-    });
+    };
+    batch.set(fs.doc(fs.collection(db, "transactions")), txData);
     batch.update(fs.doc(db, "accounts", a.id), accUpdate);
+    applyClosedDeltas(batch, closedDeltas(null, txData));
     save.disabled = true;
     try { await batch.commit(); close(); toast(side === "buy" ? "Купівлю записано" : "Продаж записано"); }
     catch (e) { console.error(e); error.textContent = "Не вдалося зберегти: " + e.message; save.disabled = false; }
@@ -137,6 +139,7 @@ export function openTradeView(t) {
     if (!confirmBox("Видалити цю угоду? Кількість активу повернеться до попередньої.")) return;
     const batch = fs.writeBatch(db);
     batch.delete(fs.doc(db, "transactions", t.id));
+    applyClosedDeltas(batch, closedDeltas(t, null));
     if (a) {
       const have = Number(a.quantity) || 0;
       const q = r6(t.side === "buy" ? have - t.quantity : have + t.quantity);

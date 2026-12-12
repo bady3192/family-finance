@@ -35,14 +35,15 @@ service cloud.firestore {
         && request.resource.data.members is list
         && myEmail() in request.resource.data.members;
 
-      // Власник змінює все (крім власника); учасник — лише назву, тип, баланс, вартість.
+      // Власник змінює все (крім власника); учасник — лише назву, тип, баланс, вартість
+      // і closedSum (підсумок старих операцій, коли учасник змінює стару операцію).
       allow update: if signedIn() && myEmail() in resource.data.members
         && request.resource.data.ownerId == resource.data.ownerId
         && request.resource.data.ownerEmail == resource.data.ownerEmail
         && (
           (resource.data.ownerId == request.auth.uid && resource.data.ownerEmail in request.resource.data.members)
           || request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['name', 'type', 'currency', 'initialBalance', 'currentValue', 'valueUpdatedAt', 'updatedAt', 'isin', 'startPrice', 'quantity', 'currentPrice', 'priceUpdatedAt'])
+               .hasOnly(['name', 'type', 'currency', 'initialBalance', 'currentValue', 'valueUpdatedAt', 'updatedAt', 'isin', 'startPrice', 'quantity', 'currentPrice', 'priceUpdatedAt', 'closedSum'])
         );
 
       // Приєднання за посиланням-запрошенням: людина додає ЛИШЕ свій email,

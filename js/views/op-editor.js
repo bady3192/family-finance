@@ -1,6 +1,6 @@
 // Вікно додавання / редагування операції (витрата, дохід, переказ).
 import { db, fs } from "../firebase.js";
-import { state, txMembers, accountBalance, accountCards } from "../state.js";
+import { state, txMembers, accountBalance, accountCards, closedDeltas, applyClosedDeltas } from "../state.js";
 import { convert } from "../currency.js";
 import { expenseCategories, incomeCategories, saveCustomCategory } from "../categories.js";
 import { h, sheet, field, select, parseAmount, toast, money, confirmBox, ACCOUNT_TYPES, CURRENCIES } from "../ui.js";
@@ -179,14 +179,18 @@ export function openOpEditor(tx = null, defaults = {}) {
     data.members = txMembers(data.accountId, data.toAccountId);
     save.disabled = true;
     try {
+      const batch = fs.writeBatch(db);
       if (isNew) {
-        await fs.addDoc(fs.collection(db, "transactions"), {
+        batch.set(fs.doc(fs.collection(db, "transactions")), {
           ...data, createdBy: state.user.uid, createdByName: state.user.name, createdByEmail: state.user.email,
           createdAt: fs.serverTimestamp(), source: "manual"
         });
       } else {
-        await fs.updateDoc(fs.doc(db, "transactions", tx.id), data);
+        batch.update(fs.doc(db, "transactions", tx.id), data);
       }
+      // Операція зі старою датою змінює підсумок старих операцій рахунку.
+      applyClosedDeltas(batch, closedDeltas(tx, data));
+      await batch.commit();
       localStorage.setItem(LAST_ACC, account.value);
       close(); toast(isNew ? "Додано" : "Збережено");
     } catch (e) {
@@ -196,7 +200,12 @@ export function openOpEditor(tx = null, defaults = {}) {
 
   const del = isNew ? null : h("button", { class: "btn danger big", onclick: async () => {
     if (!confirmBox("Видалити цю операцію?")) return;
-    try { await fs.deleteDoc(fs.doc(db, "transactions", tx.id)); close(); toast("Операцію видалено"); }
+    try {
+      const batch = fs.writeBatch(db);
+      batch.delete(fs.doc(db, "transactions", tx.id));
+      applyClosedDeltas(batch, closedDeltas(tx, null));
+      await batch.commit(); close(); toast("Операцію видалено");
+    }
     catch (e) { error.textContent = "Не вдалося видалити: " + e.message; }
   } }, "Видалити операцію");
 

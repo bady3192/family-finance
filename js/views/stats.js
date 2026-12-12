@@ -1,5 +1,5 @@
 // Екран «Статистика»: дві вкладки — «Витрати і доходи» та «Цінні папери».
-import { state, onChange, accountBalance } from "../state.js";
+import { state, onChange, accountBalance, allTx, ensureHistory } from "../state.js";
 import { convert } from "../currency.js";
 import { h, money } from "../ui.js";
 import { periodRange, txRow } from "./operations.js";
@@ -41,7 +41,7 @@ function prevRange(p) {
 
 function flowTotals(from, to) {
   let exp = 0, inc = 0;
-  for (const t of state.transactions) {
+  for (const t of allTx()) {
     if (t.date < from || t.date > to) continue;
     if (t.type === "expense") exp += inBase(t.amount, accCur(t.accountId));
     else if (t.type === "income") inc += inBase(t.amount, accCur(t.accountId));
@@ -142,7 +142,7 @@ function renderFlow(el) {
   const months = monthsFor(ui.period);
   const idx = Object.fromEntries(months.map((m, i) => [m.key, i]));
   const inc = months.map(() => 0), exp = months.map(() => 0);
-  for (const t of state.transactions) {
+  for (const t of allTx()) {
     const i = idx[ym(t.date || "")];
     if (i === undefined) continue;
     if (t.type === "expense") exp[i] += inBase(t.amount, accCur(t.accountId));
@@ -164,7 +164,7 @@ function renderFlow(el) {
   // Діаграма 2: за категоріями
   const kind = ui.catKind;
   const byCat = new Map();
-  for (const t of state.transactions) {
+  for (const t of allTx()) {
     if (t.type !== kind || t.date < from || t.date > to) continue;
     const c = t.category || "Без категорії";
     byCat.set(c, (byCat.get(c) || 0) + inBase(t.amount, accCur(t.accountId)));
@@ -228,7 +228,7 @@ function renderInvest(el) {
 
   // Угоди за період
   const [from, to] = periodRange(ui.period);
-  const trades = state.transactions.filter((t) => t.type === "trade" && t.date >= from && t.date <= to);
+  const trades = allTx().filter((t) => t.type === "trade" && t.date >= from && t.date <= to);
   let bought = 0, sold = 0, fees = 0;
   for (const t of trades) {
     const v = inBase(t.tradeAmount ?? t.amount, t.tradeCurrency || accCur(t.accountId));
@@ -244,7 +244,7 @@ function renderInvest(el) {
   const months = monthsFor(ui.period);
   const idx = Object.fromEntries(months.map((m, i) => [m.key, i]));
   const b = months.map(() => 0), sl = months.map(() => 0);
-  for (const t of state.transactions) {
+  for (const t of allTx()) {
     if (t.type !== "trade") continue;
     const i = idx[ym(t.date || "")];
     if (i === undefined) continue;
@@ -279,6 +279,10 @@ export function render(el) {
       h("div", { class: "chips period" }, PERIODS.map(([k, l]) =>
         h("button", { type: "button", class: "chip" + (ui.period === k ? " active" : ""), onclick: () => { ui.period = k; draw(); } }, l))));
     if (!state.transactionsLoaded) { el.append(h("p", { class: "muted center" }, "Завантаження…")); return; }
+    // Довантажуємо старіші операції: період, попередній період для порівняння і місяці на діаграмах.
+    const pr = prevRange(ui.period);
+    ensureHistory([periodRange(ui.period)[0], pr ? pr[0] : "9999", monthsFor(ui.period)[0].key + "-01"].sort()[0]);
+    if (state.historyLoading) el.append(h("p", { class: "muted center" }, "Завантажую старіші операції…"));
     (ui.tab === "flow" ? renderFlow : renderInvest)(el);
   };
   draw();

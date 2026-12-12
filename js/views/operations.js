@@ -1,5 +1,5 @@
 // Екран «Операції»: список з фільтрами за рахунком, категорією, періодом і автором.
-import { state, onChange } from "../state.js";
+import { state, onChange, allTx, ensureHistory } from "../state.js";
 import { convert } from "../currency.js";
 import { h, money, select } from "../ui.js";
 import { openOpEditor } from "./op-editor.js";
@@ -26,7 +26,8 @@ export function periodRange(p) {
 
 export function filterTx(f) {
   const [from, to] = periodRange(f.period);
-  return state.transactions.filter((t) =>
+  ensureHistory(from);
+  return allTx().filter((t) =>
     t.date >= from && t.date <= to &&
     (!f.account || t.accountId === f.account || t.toAccountId === f.account) &&
     (!f.category || t.category === f.category) &&
@@ -80,13 +81,15 @@ export function render(el) {
       s.addEventListener("change", () => { filters[key] = s.value; draw(); });
       return s;
     };
-    const cats = [...new Set(state.transactions.map((t) => t.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, "uk"));
+    ensureHistory(periodRange(filters.period)[0]);
+    const all = allTx();
+    const cats = [...new Set(all.map((t) => t.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, "uk"));
     const authors = new Map();
-    state.transactions.forEach((t) => t.createdByEmail && authors.set(t.createdByEmail, t.createdByName || t.createdByEmail));
+    all.forEach((t) => t.createdByEmail && authors.set(t.createdByEmail, t.createdByName || t.createdByEmail));
 
     // Якщо обраний рахунок / категорію видалили — скидаємо фільтр.
     if (filters.account && state.accountsLoaded && !state.accounts.some((a) => a.id === filters.account)) filters.account = "";
-    if (filters.category && state.transactionsLoaded && !cats.includes(filters.category)) filters.category = "";
+    if (filters.category && state.transactionsLoaded && !state.historyLoading && !cats.includes(filters.category)) filters.category = "";
     const list = filterTx(filters);
     let exp = 0, inc = 0;
     for (const t of list) {
@@ -111,9 +114,11 @@ export function render(el) {
     );
 
     if (!state.transactionsLoaded) { el.append(h("p", { class: "muted center" }, "Завантаження…")); return; }
+    if (state.historyLoading) el.append(h("p", { class: "muted center" }, "Завантажую старіші операції…"));
     if (!list.length) {
+      if (state.historyLoading) return;
       el.append(h("section", { class: "card center muted" },
-        state.transactions.length ? "За обраними фільтрами операцій немає." : "Операцій ще немає. Натисни «＋ Нова», щоб додати першу."));
+        all.length ? "За обраними фільтрами операцій немає." : "Операцій ще немає. Натисни «＋ Нова», щоб додати першу."));
       return;
     }
 

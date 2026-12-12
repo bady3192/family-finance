@@ -1,6 +1,6 @@
 // Екран «Рахунки»: створення, редагування, спільний доступ.
 import { db, fs } from "../firebase.js";
-import { state, onChange, accountBalance, isOwner, isIncluded, setIncluded, accountCards } from "../state.js";
+import { state, onChange, accountBalance, isOwner, isIncluded, setIncluded, accountCards, closedDeltas, applyClosedDeltas } from "../state.js";
 import { shareInvite } from "../invites.js";
 import { h, money, ACCOUNT_TYPES, CURRENCIES, sheet, field, select, parseAmount, toast, confirmBox } from "../ui.js";
 
@@ -289,10 +289,21 @@ function openEditor(acc) {
     if (!confirmBox(`Видалити рахунок «${acc.name}» разом з усіма його операціями? Цю дію не можна скасувати.`)) return;
     try {
       // Разом з рахунком видаляємо і його операції.
-      const txs = state.transactions.filter((t) => t.accountId === acc.id || t.toAccountId === acc.id);
-      for (let i = 0; i < txs.length; i += 400) {
+      // Старі операції на телефон не завантажені — шукаємо всі операції рахунку в базі.
+      const found = new Map();
+      for (const f of ["accountId", "toAccountId"]) {
+        const snap = await fs.getDocs(fs.query(fs.collection(db, "transactions"),
+          fs.where("members", "array-contains", state.user.email), fs.where(f, "==", acc.id)));
+        snap.forEach((d) => found.set(d.id, { id: d.id, ...d.data() }));
+      }
+      const txs = [...found.values()];
+      for (let i = 0; i < txs.length; i += 200) {
         const batch = fs.writeBatch(db);
-        txs.slice(i, i + 400).forEach((t) => batch.delete(fs.doc(db, "transactions", t.id)));
+        txs.slice(i, i + 200).forEach((t) => {
+          batch.delete(fs.doc(db, "transactions", t.id));
+          const d = closedDeltas(t, null); d.delete(acc.id); // перекази з іншими рахунками
+          applyClosedDeltas(batch, d);
+        });
         await batch.commit();
       }
       await fs.deleteDoc(fs.doc(db, "accounts", acc.id)); close(); toast("Рахунок видалено");
