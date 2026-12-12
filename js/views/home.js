@@ -2,7 +2,7 @@
 import { state, onChange, accountBalance, isIncluded } from "../state.js";
 import { convert, getRatesInfo } from "../currency.js";
 import { h, money } from "../ui.js";
-import { openAddMenu } from "./op-editor.js";
+import { openAddMenu, openOpEditor } from "./op-editor.js";
 import { openTrade } from "./trade.js";
 import { txRow } from "./operations.js";
 
@@ -36,7 +36,8 @@ export function render(el) {
 
     if (state.accounts.length) {
       el.append(h("div", { class: "quick-actions" },
-        h("button", { class: "btn quick", onclick: () => openTrade({ side: "buy" }) }, "📈 Купівля / продаж паперів")));
+        h("button", { class: "btn quick", onclick: () => openOpEditor(null, { type: "transfer" }) }, "🔁 Переказ"),
+        h("button", { class: "btn quick", onclick: () => openTrade({ side: "buy" }) }, "📈 Купівля / продаж")));
     }
 
     if (state.transactions.length) {

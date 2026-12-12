@@ -191,7 +191,7 @@ export function openOpEditor(tx = null, defaults = {}) {
     catch (e) { error.textContent = "Не вдалося видалити: " + e.message; }
   } }, "Видалити операцію");
 
-  const close = sheet(isNew ? "Нова операція" : "Операція", [
+  const close = sheet(isNew ? (defaults.type === "transfer" ? "Переказ між рахунками" : "Нова операція") : "Операція", [
     defaults.note ? h("p", { class: "scan-note" }, defaults.note) : null,
     typeBtns,
     h("label", { class: "amount-row" }, amount, amountCur),
@@ -221,7 +221,8 @@ export function openAddMenu() {
   const close = sheet("Додати витрату", [
     item("📷", "Сканувати чек", "Сфотографуй паперовий чек камерою", () => pick("camera")),
     item("🖼️", "Зі скріншота", "Вибери скріншот з банку, SMS або інтернет-магазину", () => pick("screenshot")),
-    item("✍️", "Ввести вручну", "Звичайна форма", () => { close(); openOpEditor(null, { type: "expense" }); })
+    item("✍️", "Ввести вручну", "Звичайна форма", () => { close(); openOpEditor(null, { type: "expense" }); }),
+    item("🔁", "Переказ між рахунками", "Зокрема між різними валютами", () => { close(); openOpEditor(null, { type: "transfer" }); })
   ]);
 }
 
