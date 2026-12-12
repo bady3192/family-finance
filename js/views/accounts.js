@@ -1,6 +1,6 @@
 // Екран «Рахунки»: створення, редагування, спільний доступ.
 import { db, fs } from "../firebase.js";
-import { state, onChange, accountBalance, isOwner, isIncluded, setIncluded } from "../state.js";
+import { state, onChange, accountBalance, isOwner, isIncluded, setIncluded, accountCards } from "../state.js";
 import { shareInvite } from "../invites.js";
 import { h, money, ACCOUNT_TYPES, CURRENCIES, sheet, field, select, parseAmount, toast, confirmBox } from "../ui.js";
 
@@ -38,7 +38,8 @@ export function render(el) {
             h("button", { class: "row", onclick: () => openEditor(a) },
               h("span", { class: "row-main" },
                 h("span", { class: "row-title" }, a.name),
-                a.cardMask ? h("small", { class: "muted card-mask" }, "💳 " + a.cardMask) : null,
+                a.accountNumber ? h("small", { class: "muted card-mask" }, "№ " + a.accountNumber) : null,
+                ...accountCards(a).map((c) => h("small", { class: "muted card-mask" }, "💳 " + c.mask + (c.label ? " · " + c.label : ""))),
                 a.type === "investment" && a.quantity ? h("small", { class: "muted" }, invLine(a)) : null,
                 h("small", { class: "muted" },
                   isOwner(a) ? (a.sharedWith?.length ? "👥 спільний: " + a.sharedWith.join(", ") : "особистий")
@@ -59,23 +60,57 @@ function openEditor(acc) {
   const type = select(Object.entries(ACCOUNT_TYPES).map(([k, v]) => [k, v.icon + " " + v.label]), acc?.type || "bank");
   const currency = select(CURRENCIES.map((c) => [c, c]), acc?.currency || state.settings.baseCurrency);
   const initial = h("input", { type: "text", inputmode: "decimal", value: acc ? String(acc.initialBalance ?? 0) : "", placeholder: "0" });
-  // Номер карти: зберігаємо ЛИШЕ перші 4 і останні 4 цифри (повний номер нікуди не відправляється).
-  let cardMask = acc?.cardMask || "";
-  const cardInput = h("input", { type: "text", inputmode: "numeric", autocomplete: "off", maxlength: 23,
-    value: cardMask, placeholder: "Напр., 5168 7573 1234 5678", disabled: owner ? null : true });
-  const maskCard = () => {
-    const raw = cardInput.value.trim();
-    if (!raw) { cardMask = ""; return true; }
-    if (raw === cardMask) return true; // не змінювали
+  // Номер рахунку — необов'язково. Зберігаємо ЛИШЕ останні 4 цифри.
+  let accMask = acc?.accountNumber || "";
+  const accNumber = h("input", { type: "text", autocomplete: "off", maxlength: 50,
+    value: accMask, placeholder: "Напр., PL61 1090 1014 0000 0712 1981 2874", disabled: owner ? null : true });
+  const maskAccNumber = () => {
+    const raw = accNumber.value.trim();
+    if (!raw) { accMask = ""; return true; }
+    if (raw === accMask) return true; // не змінювали
     const d = raw.replace(/\D/g, "");
-    if (d.length < 8) { toast("Введи щонайменше перші 4 і останні 4 цифри"); return false; }
-    cardMask = `${d.slice(0, 4)} •••• •••• ${d.slice(-4)}`;
-    cardInput.value = cardMask; // одразу ховаємо повний номер з екрана
+    if (d.length < 4) { toast("Введи щонайменше останні 4 цифри рахунку"); return false; }
+    accMask = "•••• " + d.slice(-4);
+    accNumber.value = accMask; // одразу ховаємо повний номер з екрана
     return true;
   };
-  cardInput.addEventListener("blur", maskCard);
-  cardInput.addEventListener("focus", () => { if (cardInput.value === cardMask && cardMask) cardInput.select(); });
-  const cardField = field("Номер карти", cardInput, owner ? "Збережуться лише перші 4 і останні 4 цифри" : "Змінити може лише власник");
+  accNumber.addEventListener("blur", maskAccNumber);
+  accNumber.addEventListener("focus", () => { if (accNumber.value === accMask && accMask) accNumber.select(); });
+  const accNumberField = field("Номер рахунку (необов'язково)", accNumber,
+    owner ? "Збережуться лише останні 4 цифри" : "Змінити може лише власник");
+
+  // Картки: до одного рахунку можна прив'язати кілька.
+  // Зберігаємо ЛИШЕ перші 4 і останні 4 цифри (повний номер нікуди не відправляється).
+  let cards = accountCards(acc).map((c) => ({ mask: c.mask, label: c.label || "" }));
+  const cardList = h("div", { class: "card-list" });
+  const cardInput = h("input", { type: "text", inputmode: "numeric", autocomplete: "off", maxlength: 23,
+    placeholder: "Номер картки, напр. 5168 7573 1234 5678" });
+  const cardLabel = h("input", { type: "text", maxlength: 30, placeholder: "Чия / яка (необов'язково), напр. Оля" });
+  const drawCards = () => {
+    cardList.innerHTML = "";
+    if (!cards.length) cardList.append(h("small", { class: "muted" }, "Карток ще немає."));
+    cards.forEach((c, i) => cardList.append(h("div", { class: "card-item" },
+      h("span", { class: "card-mask" }, "💳 " + c.mask),
+      c.label ? h("small", { class: "muted" }, c.label) : null,
+      owner ? h("button", { type: "button", class: "icon-btn", "aria-label": "Видалити картку",
+        onclick: () => { cards.splice(i, 1); drawCards(); } }, "✕") : null)));
+  };
+  // Повертає false, якщо номер введено, але він неправильний.
+  const addCard = (quiet) => {
+    const d = cardInput.value.replace(/\D/g, "");
+    if (!d) { if (!quiet) toast("Введи номер картки"); return true; }
+    if (d.length < 8) { toast("Введи щонайменше перші 4 і останні 4 цифри картки"); return false; }
+    const mask = `${d.slice(0, 4)} •••• •••• ${d.slice(-4)}`;
+    if (!cards.some((c) => c.mask === mask)) cards.push({ mask, label: cardLabel.value.trim() });
+    cardInput.value = ""; cardLabel.value = ""; drawCards();
+    return true;
+  };
+  drawCards();
+  const cardField = h("div", { class: "field" }, h("span", {}, "Картки"), cardList,
+    owner ? h("div", { class: "card-add" }, cardInput, cardLabel,
+      h("button", { type: "button", class: "btn", onclick: () => addCard(false) }, "＋ Додати картку"),
+      h("small", { class: "muted" }, "Збережуться лише перші 4 і останні 4 цифри. За ними сканування чеків саме обирає рахунок."))
+      : h("small", { class: "muted" }, "Змінити може лише власник"));
 
   // ISIN для інвестиційних рахунків: назва підтягується автоматично.
   const isinInput = h("input", { type: "text", autocapitalize: "characters", autocomplete: "off", maxlength: 12,
@@ -134,6 +169,7 @@ function openEditor(acc) {
     invBox.style.display = isinField.style.display = inv ? "" : "none";
     initialField.style.display = inv ? "none" : "";
     cardField.style.display = type.value === "bank" ? "" : "none";
+    accNumberField.style.display = type.value === "cash" ? "none" : "";
   };
   type.addEventListener("change", syncType); syncType();
 
@@ -170,13 +206,18 @@ function openEditor(acc) {
     emailInput.value = ""; drawShared();
   };
 
+  // Старе поле cardMask більше не потрібне — усі картки в cards.
+  const cardData = () => ({
+    cards: type.value === "bank" ? cards : [], cardMask: null,
+    accountNumber: type.value === "cash" ? null : (accMask || null)
+  });
   const error = h("p", { class: "error" });
   const save = h("button", { class: "btn primary big", onclick: async () => {
     error.textContent = "";
     const init = type.value === "investment" || initial.value.trim() === "" ? 0 : parseAmount(initial.value);
     if (!name.value.trim()) { error.textContent = "Вкажи назву рахунку"; return; }
     if (Number.isNaN(init)) { error.textContent = "Початковий баланс має бути числом"; return; }
-    if (!maskCard()) return;
+    if (owner && (!addCard(true) || !maskAccNumber())) return;
     const isinVal = isinInput.value.trim().toUpperCase().replace(/\s/g, "");
     const data = {
       name: name.value.trim(), type: type.value, currency: currency.value,
@@ -201,13 +242,13 @@ function openEditor(acc) {
     try {
       if (isNew) {
         await fs.addDoc(fs.collection(db, "accounts"), {
-          ...data, cardMask, ownerId: state.user.uid, ownerEmail: state.user.email,
+          ...data, ...cardData(), ownerId: state.user.uid, ownerEmail: state.user.email,
           sharedWith: shared, members: [state.user.email, ...shared],
           source: "manual", // пізніше: "mbank" / "privatbank" / "monobank"
           createdAt: fs.serverTimestamp()
         });
       } else {
-        if (owner) Object.assign(data, { sharedWith: shared, members: [acc.ownerEmail, ...shared], cardMask });
+        if (owner) Object.assign(data, { sharedWith: shared, members: [acc.ownerEmail, ...shared], ...cardData() });
         await fs.updateDoc(fs.doc(db, "accounts", acc.id), data);
       }
       close(); toast("Збережено");
@@ -236,6 +277,7 @@ function openEditor(acc) {
     field("Тип", type),
     isinField,
     field("Валюта", currency),
+    accNumberField,
     cardField,
     initialField,
     invBox,

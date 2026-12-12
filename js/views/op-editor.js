@@ -1,6 +1,6 @@
 // Вікно додавання / редагування операції (витрата, дохід, переказ).
 import { db, fs } from "../firebase.js";
-import { state, txMembers, accountBalance } from "../state.js";
+import { state, txMembers, accountBalance, accountCards } from "../state.js";
 import { convert } from "../currency.js";
 import { expenseCategories, incomeCategories, saveCustomCategory } from "../categories.js";
 import { h, sheet, field, select, parseAmount, toast, money, confirmBox, ACCOUNT_TYPES, CURRENCIES } from "../ui.js";
@@ -237,7 +237,7 @@ async function runScan(file, kind) {
     if (r.currency && last?.currency !== r.currency) accountId = state.accounts.find((a) => a.currency === r.currency)?.id || accountId;
     // Якщо на чеку видно останні 4 цифри картки — обираємо рахунок з цією карткою.
     const last4 = String(r.cardLast4 || "").replace(/\D/g, "").slice(-4);
-    const byCard = last4.length === 4 ? state.accounts.filter((a) => (a.cardMask || "").replace(/\D/g, "").endsWith(last4)) : [];
+    const byCard = last4.length === 4 ? state.accounts.filter((a) => accountCards(a).some((c) => c.mask.replace(/\D/g, "").endsWith(last4))) : [];
     const open = (accId, cardNote) => openOpEditor(null, {
       type: r.type === "income" ? "income" : "expense",
       amount: typeof r.amount === "number" && r.amount > 0 ? r.amount : undefined,

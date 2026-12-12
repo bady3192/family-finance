@@ -136,6 +136,12 @@ export function accountBalance(acc) {
   return Math.round(bal * 100) / 100;
 }
 
+// Картки рахунку: новий формат cards [{mask, label}], старий — одне поле cardMask.
+export function accountCards(acc) {
+  if (Array.isArray(acc?.cards)) return acc.cards.filter((c) => c?.mask);
+  return acc?.cardMask ? [{ mask: acc.cardMask, label: "" }] : [];
+}
+
 export function isOwner(acc) { return acc.ownerId === state.user?.uid; }
 
 // Примусово оновити екран (наприклад, коли завантажились курси валют).
