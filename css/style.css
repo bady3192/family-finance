@@ -179,3 +179,6 @@ input:focus, select:focus { outline: 2px solid var(--primary); border-color: tra
 .tbl th { text-align: left; color: var(--muted); font-weight: 600; padding: 6px 6px 6px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .tbl td { padding: 8px 6px 8px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .tbl td:first-child { white-space: normal; }
+select.amount-cur { width: auto; flex: 0 0 auto; min-width: 88px; border: 0; background: transparent; font-size: 1.3rem; font-weight: 600; color: var(--muted); padding: 4px 2px; }
+select.amount-cur:disabled { opacity: 1; appearance: none; }
+input[readonly] { opacity: .75; }

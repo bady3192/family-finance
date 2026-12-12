@@ -3,7 +3,7 @@ import { db, fs } from "../firebase.js";
 import { state, txMembers } from "../state.js";
 import { convert } from "../currency.js";
 import { expenseCategories, incomeCategories, saveCustomCategory } from "../categories.js";
-import { h, sheet, field, select, parseAmount, toast, confirmBox, ACCOUNT_TYPES } from "../ui.js";
+import { h, sheet, field, select, parseAmount, toast, confirmBox, ACCOUNT_TYPES, CURRENCIES } from "../ui.js";
 
 const LAST_ACC = "ff_last_account";
 const TYPES = { expense: "Витрата", income: "Дохід", transfer: "Переказ" };
@@ -22,8 +22,13 @@ export function openOpEditor(tx = null, defaults = {}) {
   const accOptions = state.accounts.map((a) => [a.id, `${ACCOUNT_TYPES[a.type]?.icon || ""} ${a.name} (${a.currency})`]);
   const lastAcc = state.accounts.some((a) => a.id === localStorage.getItem(LAST_ACC)) ? localStorage.getItem(LAST_ACC) : state.accounts[0].id;
 
-  const amount = h("input", { type: "text", inputmode: "decimal", class: "amount-input", placeholder: "0,00", value: tx ? fmtNum(tx.amount) : (defaults.amount ? fmtNum(defaults.amount) : "") });
-  const amountCur = h("span", { class: "amount-cur" });
+  const amount = h("input", { type: "text", inputmode: "decimal", class: "amount-input", placeholder: "0,00", value: tx ? fmtNum(tx.origAmount ?? tx.amount) : (defaults.amount ? fmtNum(defaults.amount) : "") });
+  // Валюта покупки: можна платити в EUR з рахунку в PLN — тоді вказуємо і суму списання.
+  const amountCur = select(CURRENCIES.map((c) => [c, c]), tx?.origCurrency || defaults.currency || "");
+  amountCur.classList.add("amount-cur");
+  const accAmount = h("input", { type: "text", inputmode: "decimal", placeholder: "0,00", value: tx?.origCurrency ? fmtNum(tx.amount) : "" });
+  let accAmountTouched = !!tx?.origCurrency;
+  accAmount.addEventListener("input", () => { accAmountTouched = true; });
   const account = select(accOptions, tx?.accountId || defaults.accountId || lastAcc);
   const toAccount = select(accOptions, tx?.toAccountId || state.accounts.find((a) => a.id !== account.value)?.id);
   const toAmount = h("input", { type: "text", inputmode: "decimal", placeholder: "0,00", value: tx?.toAmount != null ? fmtNum(tx.toAmount) : "" });
@@ -69,7 +74,46 @@ export function openOpEditor(tx = null, defaults = {}) {
       toAmount.value = v != null ? fmtNum(v) : "";
     }
   };
-  const updateCur = () => { amountCur.textContent = accById(account.value)?.currency || ""; };
+  let prevAccCur = null;
+  const updateCur = () => {
+    const ac = accById(account.value)?.currency || "";
+    // Якщо валюта збігалась з валютою старого рахунку — переходимо на валюту нового.
+    if (!amountCur.value || amountCur.value === prevAccCur || type === "transfer") amountCur.value = ac;
+    prevAccCur = ac;
+    amountCur.disabled = type === "transfer";
+    recalcAlt();
+  };
+  // Два варіанти: автоматичний курс (НБП) або точна сума, яку списав банк.
+  let rateMode = tx?.origCurrency ? "manual" : "auto";
+  const rateHint = h("small", { class: "muted" });
+  const modeSeg = h("div", { class: "seg small" },
+    [["auto", "Курс з інтернету"], ["manual", "Точна сума з банку"]].map(([k, l]) =>
+      h("button", { type: "button", "data-m": k, onclick: () => { rateMode = k; if (k === "auto") accAmountTouched = false; recalcAlt(); } }, l)));
+  const accAmountField = h("div", { class: "field" }, h("span", {}, "Списано з рахунку"), modeSeg, accAmount, rateHint);
+  const isAlt = () => type !== "transfer" && amountCur.value !== accById(account.value)?.currency;
+  const recalcAlt = () => {
+    const ac = accById(account.value)?.currency;
+    accAmountField.style.display = isAlt() ? "" : "none";
+    accAmountField.querySelector("span").textContent = `${type === "income" ? "Зараховано на рахунок" : "Списано з рахунку"} (${ac})`;
+    modeSeg.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.m === rateMode));
+    accAmount.readOnly = rateMode === "auto";
+    const rate = convert(1, amountCur.value, ac);
+    if (isAlt() && rateMode === "auto") {
+      const a = parseAmount(amount.value);
+      const v = a > 0 ? convert(a, amountCur.value, ac) : null;
+      accAmount.value = v != null ? fmtNum(v) : "";
+    }
+    if (isAlt() && rateMode === "manual" && !accAmountTouched && !accAmount.value) {
+      const a = parseAmount(amount.value);
+      const v = a > 0 ? convert(a, amountCur.value, ac) : null;
+      accAmount.value = v != null ? fmtNum(v) : "";
+    }
+    rateHint.textContent = rateMode === "auto"
+      ? (rate ? `Курс НБП: 1 ${amountCur.value} = ${rate.toFixed(4)} ${ac}` : "Курс ще завантажується…")
+      : "Впиши суму, яку банк фактично списав (видно у виписці чи SMS)";
+  };
+  amountCur.addEventListener("change", () => { accAmountTouched = false; recalcAlt(); });
+  amount.addEventListener("input", () => recalcAlt());
 
   const catField = field("Категорія", category);
   const toAccField = field("На рахунок", toAccount);
@@ -83,12 +127,12 @@ export function openOpEditor(tx = null, defaults = {}) {
     catField.style.display = type === "transfer" ? "none" : "";
     toAccField.style.display = type === "transfer" ? "" : "none";
     accField.querySelector("span").textContent = type === "transfer" ? "З рахунку" : "Рахунок";
-    fillCategories(); recalcTo();
+    fillCategories(); recalcTo(); updateCur();
   };
   const accField = field("Рахунок", account);
   account.addEventListener("change", () => {
     if (toAccount.value === account.value) { toAccount.value = state.accounts.find((a) => a.id !== account.value)?.id || ""; toAmountTouched = false; }
-    updateCur(); recalcTo();
+    accAmountTouched = false; updateCur(); recalcTo();
   });
   toAccount.addEventListener("change", () => { toAmountTouched = false; recalcTo(); });
   amount.addEventListener("input", recalcTo);
@@ -99,8 +143,15 @@ export function openOpEditor(tx = null, defaults = {}) {
     const a = parseAmount(amount.value);
     if (!(a > 0)) { error.textContent = "Вкажи суму більше нуля"; return; }
     if (!date.value) { error.textContent = "Вкажи дату"; return; }
+    let accSum = a, orig = { origAmount: null, origCurrency: null };
+    if (isAlt()) {
+      accSum = parseAmount(accAmount.value);
+      if (!(accSum > 0)) { error.textContent = "Вкажи суму, яку списали з рахунку"; return; }
+      orig = { origAmount: Math.round(a * 100) / 100, origCurrency: amountCur.value };
+    }
     const data = {
-      type, amount: Math.round(a * 100) / 100, accountId: account.value, date: date.value,
+      ...orig,
+      type, amount: Math.round(accSum * 100) / 100, accountId: account.value, date: date.value,
       comment: comment.value.trim(), updatedAt: fs.serverTimestamp(),
       category: type === "transfer" ? null : category.value,
       toAccountId: null, toAmount: null
@@ -144,6 +195,7 @@ export function openOpEditor(tx = null, defaults = {}) {
     defaults.note ? h("p", { class: "scan-note" }, defaults.note) : null,
     typeBtns,
     h("label", { class: "amount-row" }, amount, amountCur),
+    accAmountField,
     accField, toAccField, toAmountField, catField,
     field("Дата", date),
     field("Коментар", comment),
@@ -192,8 +244,9 @@ async function runScan(file, kind) {
       amount: typeof r.amount === "number" && r.amount > 0 ? r.amount : undefined,
       date: /^\d{4}-\d{2}-\d{2}$/.test(r.date || "") ? r.date : undefined,
       category: r.category, comment, accountId,
+      currency: ["PLN", "UAH", "USD", "EUR"].includes(r.currency) ? r.currency : undefined,
       note: r.amount ? "✨ Розпізнано автоматично — перевір дані й натисни «Додати»."
-        + (byCard ? ` Рахунок обрано за карткою •••• ${last4}.` : last4.length === 4 ? ` Картку •••• ${last4} не знайдено серед рахунків.` : "") + (r.currency && !state.accounts.some((a) => a.id === accountId && a.currency === r.currency) ? ` Валюта на чеку: ${r.currency}.` : "")
+        + (byCard ? ` Рахунок обрано за карткою •••• ${last4}.` : last4.length === 4 ? ` Картку •••• ${last4} не знайдено серед рахунків.` : "") + (r.currency && !state.accounts.some((a) => a.id === accountId && a.currency === r.currency) ? ` Чек у ${r.currency} — перевір суму списання з рахунку.` : "")
         : "Суму не вдалося прочитати — впиши її вручну."
     });
   } catch (e) {

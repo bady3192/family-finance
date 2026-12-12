@@ -66,7 +66,8 @@ export function txRow(t) {
       t.comment ? h("small", { class: "muted comment" }, "💬 " + t.comment) : null),
     h("span", { class: "row-amount " + (t.type === "expense" ? "neg" : t.type === "income" ? "pos" : "") },
       amountText,
-      t.type === "transfer" && to && to.currency !== cur ? h("small", { class: "muted" }, "→ " + money(t.toAmount, to.currency)) : null));
+      t.type === "transfer" && to && to.currency !== cur ? h("small", { class: "muted" }, "→ " + money(t.toAmount, to.currency)) : null,
+      t.origCurrency ? h("small", { class: "muted" }, money(t.origAmount, t.origCurrency)) : null));
 }
 
 export function render(el) {
