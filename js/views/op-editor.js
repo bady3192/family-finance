@@ -1,9 +1,9 @@
 // Вікно додавання / редагування операції (витрата, дохід, переказ).
 import { db, fs } from "../firebase.js";
-import { state, txMembers } from "../state.js";
+import { state, txMembers, accountBalance } from "../state.js";
 import { convert } from "../currency.js";
 import { expenseCategories, incomeCategories, saveCustomCategory } from "../categories.js";
-import { h, sheet, field, select, parseAmount, toast, confirmBox, ACCOUNT_TYPES, CURRENCIES } from "../ui.js";
+import { h, sheet, field, select, parseAmount, toast, money, confirmBox, ACCOUNT_TYPES, CURRENCIES } from "../ui.js";
 
 const LAST_ACC = "ff_last_account";
 const TYPES = { expense: "Витрата", income: "Дохід", transfer: "Переказ" };
@@ -237,23 +237,39 @@ async function runScan(file, kind) {
     if (r.currency && last?.currency !== r.currency) accountId = state.accounts.find((a) => a.currency === r.currency)?.id || accountId;
     // Якщо на чеку видно останні 4 цифри картки — обираємо рахунок з цією карткою.
     const last4 = String(r.cardLast4 || "").replace(/\D/g, "").slice(-4);
-    const byCard = last4.length === 4 ? state.accounts.find((a) => (a.cardMask || "").replace(/\D/g, "").endsWith(last4)) : null;
-    if (byCard) accountId = byCard.id;
-    const comment = r.comment || r.merchant || "";
-    openOpEditor(null, {
+    const byCard = last4.length === 4 ? state.accounts.filter((a) => (a.cardMask || "").replace(/\D/g, "").endsWith(last4)) : [];
+    const open = (accId, cardNote) => openOpEditor(null, {
       type: r.type === "income" ? "income" : "expense",
       amount: typeof r.amount === "number" && r.amount > 0 ? r.amount : undefined,
       date: /^\d{4}-\d{2}-\d{2}$/.test(r.date || "") ? r.date : undefined,
-      category: r.category, comment, accountId,
+      category: r.category, comment: r.comment || r.merchant || "", accountId: accId,
       currency: ["PLN", "UAH", "USD", "EUR"].includes(r.currency) ? r.currency : undefined,
-      note: r.amount ? "✨ Розпізнано автоматично — перевір дані й натисни «Додати»."
-        + (byCard ? ` Рахунок обрано за карткою •••• ${last4}.` : last4.length === 4 ? ` Картку •••• ${last4} не знайдено серед рахунків.` : "") + (r.currency && !state.accounts.some((a) => a.id === accountId && a.currency === r.currency) ? ` Чек у ${r.currency} — перевір суму списання з рахунку.` : "")
+      note: r.amount ? "✨ Розпізнано автоматично — перевір дані й натисни «Додати»." + cardNote
+        + (r.currency && !state.accounts.some((a) => a.id === accId && a.currency === r.currency) ? ` Чек у ${r.currency} — перевір суму списання з рахунку.` : "")
         : "Суму не вдалося прочитати — впиши її вручну."
     });
+    if (byCard.length === 1) open(byCard[0].id, ` Рахунок обрано за карткою •••• ${last4}.`);
+    else if (byCard.length > 1) chooseCardAccount(byCard, last4, r.currency, (id) => open(id, ""));
+    else open(accountId, last4.length === 4 ? ` Картку •••• ${last4} не знайдено серед рахунків.` : "");
   } catch (e) {
     closeWait();
     const { explainError } = await import("../scan.js").catch(() => ({ explainError: (x) => String(x) }));
     console.error(e);
     openOpEditor(null, { type: "expense", note: "⚠️ " + explainError(e) });
   }
+}
+
+// Одна картка прив'язана до кількох рахунків (напр. EUR і PLN) — питаємо, який саме.
+function chooseCardAccount(accs, last4, currency, done) {
+  // Рахунок у валюті чека — першим і з позначкою.
+  const sorted = [...accs].sort((a, b) => (b.currency === currency) - (a.currency === currency));
+  const close = sheet("Який рахунок?", [
+    h("p", { class: "muted" }, `Картка •••• ${last4} прив'язана до кількох рахунків. Обери, з якого списали гроші`
+      + (currency ? ` (на чеку валюта ${currency}).` : ".")),
+    ...sorted.map((a) => h("button", { class: "menu-item", onclick: () => { close(); done(a.id); } },
+      h("span", { class: "menu-icon" }, ACCOUNT_TYPES[a.type]?.icon || "💳"),
+      h("span", { class: "row-main" },
+        h("b", {}, `${a.name} (${a.currency})`),
+        h("small", { class: "muted" }, a.currency === currency ? "⭐ Збігається з валютою чека · " + money(accountBalance(a), a.currency) : money(accountBalance(a), a.currency)))))
+  ]);
 }
