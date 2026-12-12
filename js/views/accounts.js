@@ -106,9 +106,37 @@ function openEditor(acc) {
     return true;
   };
   drawCards();
+  // Сканування картки камерою: Gemini повертає лише перші 4 і останні 4 цифри.
+  const scanStatus = h("small", { class: "muted" });
+  const scanCard = () => {
+    const input = h("input", { type: "file", accept: "image/*", capture: "environment", style: "display:none" });
+    input.addEventListener("change", async () => {
+      const f = input.files?.[0]; input.remove();
+      if (!f) return;
+      scanStatus.textContent = "🔎 Розпізнаю картку…";
+      try {
+        const { recognizeCard } = await import("../scan.js");
+        const r = await recognizeCard(f);
+        if (!r) { scanStatus.textContent = "Номер не вдалося прочитати — сфотографуй ближче або впиши вручну"; return; }
+        const mask = `${r.first4} •••• •••• ${r.last4}`;
+        if (cards.some((c) => c.mask === mask)) { scanStatus.textContent = "Ця картка вже є в списку"; return; }
+        cards.push({ mask, label: cardLabel.value.trim() });
+        cardLabel.value = ""; drawCards();
+        scanStatus.textContent = "✅ Картку додано" + (r.bank ? ` (${r.bank})` : "") + " — перевір цифри";
+      } catch (e) {
+        const { explainError } = await import("../scan.js").catch(() => ({ explainError: (x) => String(x) }));
+        console.error(e); scanStatus.textContent = "⚠️ " + explainError(e);
+      }
+    });
+    document.body.append(input);
+    input.click();
+  };
   const cardField = h("div", { class: "field" }, h("span", {}, "Картки"), cardList,
     owner ? h("div", { class: "card-add" }, cardInput, cardLabel,
-      h("button", { type: "button", class: "btn", onclick: () => addCard(false) }, "＋ Додати картку"),
+      h("div", { class: "grid2" },
+        h("button", { type: "button", class: "btn", onclick: () => addCard(false) }, "＋ Додати"),
+        h("button", { type: "button", class: "btn", onclick: scanCard }, "📷 Сканувати")),
+      scanStatus,
       h("small", { class: "muted" }, "Збережуться лише перші 4 і останні 4 цифри. За ними сканування чеків саме обирає рахунок."))
       : h("small", { class: "muted" }, "Змінити може лише власник"));
 

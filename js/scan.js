@@ -50,6 +50,27 @@ export async function recognize(file, kind) {
   throw lastErr;
 }
 
+// Розпізнавання банківської картки з фото. Просимо повернути ЛИШЕ перші 4 і останні 4 цифри —
+// повний номер нікуди не зберігається.
+export async function recognizeCard(file) {
+  const { m, ai } = await getAi();
+  const data = await toJpegBase64(file);
+  const ask = `На фото банківська платіжна картка. Поверни ЛИШЕ JSON без пояснень:
+{"first4":"перші 4 цифри номера картки"|null,"last4":"останні 4 цифри номера картки"|null,"bank":"назва банку"|null}
+НЕ повертай повний номер картки, термін дії, CVV чи ім'я власника. Якщо номер не видно — null.`;
+  let lastErr;
+  for (const name of MODELS) {
+    try {
+      const model = m.getGenerativeModel(ai, { model: name, generationConfig: { responseMimeType: "application/json", temperature: 0 } });
+      const res = await model.generateContent([ask, { inlineData: { data, mimeType: "image/jpeg" } }]);
+      const j = JSON.parse(res.response.text().replace(/^```(json)?|```$/g, "").trim());
+      const f = String(j?.first4 || "").replace(/\D/g, "").slice(0, 4), l = String(j?.last4 || "").replace(/\D/g, "").slice(-4);
+      return f.length === 4 && l.length === 4 ? { first4: f, last4: l, bank: j.bank || null } : null;
+    } catch (e) { lastErr = e; console.warn("Модель " + name + " не спрацювала", e); }
+  }
+  throw lastErr;
+}
+
 export function explainError(e) {
   const msg = String(e?.message || e);
   if (!navigator.onLine) return "Немає з'єднання з інтернетом.";
