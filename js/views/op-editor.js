@@ -18,6 +18,15 @@ function fmtNum(n) { return String(Math.round(n * 100) / 100); }
 export function openOpEditor(tx = null, defaults = {}) {
   if (!state.accounts.length) { toast("Спершу створи рахунок у розділі «Рахунки»"); location.hash = "#/accounts"; return; }
   const isNew = !tx;
+  if (!isNew && [tx.accountId, tx.toAccountId].some((id) => id && !state.accounts.some((a) => a.id === id))) {
+    // Операція з рахунком, до якого немає доступу (напр. переказ з особистого рахунку дружини).
+    sheet("Операція", [h("p", {}, "Цю операцію додали з рахунку, до якого в тебе немає доступу, тому змінити її може лише його власник."),
+      h("p", { class: "muted small" }, "Додав(ла): " + (tx.createdByName || tx.createdByEmail || "—"))]);
+    return;
+  }
+  if ((tx?.type || defaults.type) === "transfer" && isNew && state.accounts.length < 2) {
+    toast("Для переказу потрібно щонайменше 2 рахунки"); location.hash = "#/accounts"; return;
+  }
   let type = tx?.type || defaults.type || "expense";
   const accOptions = state.accounts.map((a) => [a.id, `${ACCOUNT_TYPES[a.type]?.icon || ""} ${a.name} (${a.currency})`]);
   const lastAcc = state.accounts.some((a) => a.id === localStorage.getItem(LAST_ACC)) ? localStorage.getItem(LAST_ACC) : state.accounts[0].id;

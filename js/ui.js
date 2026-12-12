@@ -28,8 +28,13 @@ export function money(amount, currency) {
 }
 
 // Перетворює "12,50" або "12.50" на число 12.5
+// Також розуміє «1 234,56», «1.234,56» і «1,234.56».
 export function parseAmount(str) {
-  const n = parseFloat(String(str).replace(/\s/g, "").replace(",", "."));
+  let t = String(str).replace(/[\s\u00a0\u202f']/g, "");
+  const c = t.lastIndexOf(","), d = t.lastIndexOf(".");
+  if (c >= 0 && d >= 0) t = c > d ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, "");
+  else if (c >= 0) t = t.replace(",", ".");
+  const n = parseFloat(t);
   return Number.isFinite(n) ? n : NaN;
 }
 

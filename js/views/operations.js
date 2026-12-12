@@ -84,6 +84,9 @@ export function render(el) {
     const authors = new Map();
     state.transactions.forEach((t) => t.createdByEmail && authors.set(t.createdByEmail, t.createdByName || t.createdByEmail));
 
+    // Якщо обраний рахунок / категорію видалили — скидаємо фільтр.
+    if (filters.account && state.accountsLoaded && !state.accounts.some((a) => a.id === filters.account)) filters.account = "";
+    if (filters.category && state.transactionsLoaded && !cats.includes(filters.category)) filters.category = "";
     const list = filterTx(filters);
     let exp = 0, inc = 0;
     for (const t of list) {
