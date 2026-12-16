@@ -13,7 +13,10 @@ export const state = {
   transactionsLoaded: false,
   olderTx: [],          // старіші операції — довантажуються, лише коли їх треба показати
   historyLoading: false,
-  needsIndex: false     // у Firebase ще не створено індекс — тоді вантажимо все, як раніше
+  needsIndex: false,    // у Firebase ще не створено індекс — тоді вантажимо все, як раніше
+  plans: [],            // заплановані платежі та підписки
+  plansLoaded: false,
+  plansError: null      // напр., правила Firebase ще не оновлено
 };
 
 const listeners = new Set();
@@ -49,8 +52,45 @@ export function startSync(user) {
     state.accountsLoaded = true;
     listenTx();
     afterLoad();
+    syncPlanMembers();
     emit();
   }, (err) => { console.error(err); state.accountsLoaded = true; state.error = err.message; emit(); }));
+
+  // Заплановані платежі та підписки — спільні з усіма, хто має доступ до рахунку.
+  const pq = fs.query(fs.collection(db, "plans"), fs.where("members", "array-contains", state.user.email));
+  unsubs.push(fs.onSnapshot(pq, (snap) => {
+    state.plans = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => (a.nextDate || "").localeCompare(b.nextDate || ""));
+    state.plansLoaded = true; state.plansError = null;
+    syncPlanMembers();
+    emit();
+  }, (err) => {
+    console.warn("Заплановані платежі недоступні", err);
+    state.plansLoaded = true;
+    state.plansError = err.code === "permission-denied" ? "rules" : err.message;
+    emit();
+  }));
+}
+
+// Коли до рахунку додали/прибрали людину — оновлюємо доступ до його запланованих платежів.
+let planSyncing = false;
+async function syncPlanMembers() {
+  if (planSyncing || !state.accountsLoaded || !state.plansLoaded) return;
+  const fixes = [];
+  for (const p of state.plans) {
+    const acc = state.accounts.find((a) => a.id === p.accountId);
+    if (!acc || !(acc.members || []).includes(state.user.email)) continue;
+    const want = [...(acc.members || [])].sort().join(",");
+    if ((p.members || []).slice().sort().join(",") !== want) fixes.push([p.id, acc.members]);
+  }
+  if (!fixes.length) return;
+  planSyncing = true;
+  try {
+    const batch = fs.writeBatch(db);
+    fixes.forEach(([id, members]) => batch.update(fs.doc(db, "plans", id), { members }));
+    await batch.commit();
+  } catch (e) { console.warn("Не вдалося оновити доступ до запланованих платежів", e); }
+  finally { planSyncing = false; }
 }
 
 // ── Завантаження операцій лише за останні місяці ──────────────────────────
@@ -262,6 +302,9 @@ export function stopSync() {
   state.accountsLoaded = false;
   state.transactions = [];
   state.transactionsLoaded = false;
+  state.plans = [];
+  state.plansLoaded = false;
+  state.plansError = null;
 }
 
 export function saveSettings(patch) {

@@ -96,5 +96,18 @@ service cloud.firestore {
 
       allow delete: if signedIn() && myEmail() in resource.data.members;
     }
+
+    // Заплановані платежі та підписки — видно всім учасникам їхнього рахунку.
+    match /plans/{planId} {
+      allow read: if signedIn() && myEmail() in resource.data.members;
+      allow create: if signedIn()
+        && myEmail() in request.resource.data.members
+        && isAccountMember(request.resource.data.accountId);
+      allow update: if signedIn()
+        && myEmail() in resource.data.members
+        && myEmail() in request.resource.data.members
+        && isAccountMember(request.resource.data.accountId);
+      allow delete: if signedIn() && myEmail() in resource.data.members;
+    }
   }
 }

@@ -7,6 +7,7 @@ import * as home from "./views/home.js";
 import * as accounts from "./views/accounts.js";
 import * as operations from "./views/operations.js";
 import * as stats from "./views/stats.js";
+import * as calendar from "./views/calendar.js";
 import * as settings from "./views/settings.js";
 import * as join from "./views/join.js";
 
@@ -15,6 +16,7 @@ const root = document.getElementById("app");
 const ROUTES = {
   home: { view: home, label: "Головна", icon: "🏠" },
   operations: { view: operations, label: "Операції", icon: "🧾" },
+  calendar: { view: calendar, label: "Календар", icon: "📅" },
   stats: { view: stats, label: "Статистика", icon: "📊" },
   accounts: { view: accounts, label: "Рахунки", icon: "💼" },
   settings: { view: settings, label: "Налаштування", icon: "⚙️" },

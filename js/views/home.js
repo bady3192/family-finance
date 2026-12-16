@@ -5,6 +5,8 @@ import { h, money } from "../ui.js";
 import { openAddMenu, openOpEditor } from "./op-editor.js";
 import { openTrade } from "./trade.js";
 import { txRow } from "./operations.js";
+import { planRow, isActive, addDays } from "../plans.js";
+import { todayStr } from "./op-editor.js";
 
 export function render(el) {
   const draw = () => {
@@ -38,6 +40,15 @@ export function render(el) {
       el.append(h("div", { class: "quick-actions" },
         h("button", { class: "btn quick", onclick: () => openOpEditor(null, { type: "transfer" }) }, "🔁 Переказ"),
         h("button", { class: "btn quick", onclick: () => openTrade({ side: "buy" }) }, "📈 Купівля / продаж")));
+    }
+
+    // Найближчі платежі: прострочені, сьогоднішні і на 7 днів уперед.
+    const soon = addDays(todayStr(), 7);
+    const upcoming = state.plans.filter((p) => isActive(p) && p.nextDate <= soon);
+    if (upcoming.length) {
+      el.append(h("h2", { class: "section-title" }, "Найближчі платежі"),
+        h("section", { class: "list card" }, upcoming.slice(0, 5).map((p) => planRow(p))),
+        h("a", { class: "more-link", href: "#/calendar" }, "Календар →"));
     }
 
     if (state.transactions.length) {

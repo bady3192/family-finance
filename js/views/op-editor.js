@@ -188,11 +188,13 @@ export function openOpEditor(tx = null, defaults = {}) {
       } else {
         batch.update(fs.doc(db, "transactions", tx.id), data);
       }
+      // Оплата запланованого платежу: у тій самій операції позначаємо його сплаченим.
+      if (isNew && defaults.onBatch) defaults.onBatch(batch, data);
       // Операція зі старою датою змінює підсумок старих операцій рахунку.
       applyClosedDeltas(batch, closedDeltas(tx, data));
       await batch.commit();
       localStorage.setItem(LAST_ACC, account.value);
-      close(); toast(isNew ? "Додано" : "Збережено");
+      close(); toast(defaults.savedText || (isNew ? "Додано" : "Збережено"));
     } catch (e) {
       console.error(e); error.textContent = "Не вдалося зберегти: " + e.message; save.disabled = false;
     }

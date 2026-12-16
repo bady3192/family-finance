@@ -187,3 +187,41 @@ input[readonly] { opacity: .75; }
 .card-item .card-mask { flex: 1; }
 .card-item .icon-btn { padding: 2px 6px; }
 .card-add { display: flex; flex-direction: column; gap: 6px; }
+
+/* Календар і заплановані платежі */
+.tabbar a { min-width: 0; }
+.tab-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px; }
+.cal { padding: 10px 8px 12px; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; margin: 0 4px 8px; }
+.cal-head b { font-size: 1.05rem; }
+.cal-head .icon-btn { font-size: 1.8rem; line-height: 1; padding: 0 12px; color: var(--text); }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.cal-wd { text-align: center; font-size: .72rem; color: var(--muted); font-weight: 600; padding-bottom: 4px; }
+.cal-cell { min-height: 58px; border: 1px solid transparent; border-radius: 9px; background: var(--bg); color: var(--text);
+  font: inherit; padding: 3px 1px; display: flex; flex-direction: column; align-items: center; gap: 1px; cursor: pointer; min-width: 0; overflow: hidden; }
+.cal-cell.empty { background: transparent; cursor: default; }
+.cal-cell.future .cal-num { color: var(--muted); }
+.cal-cell.today { border-color: var(--primary); }
+.cal-cell.today .cal-num { color: var(--primary); font-weight: 800; }
+.cal-cell.sel { background: var(--primary-2); border-color: var(--primary); }
+.cal-num { font-size: .85rem; font-weight: 600; }
+.cal-exp, .cal-inc { font-size: .62rem; font-weight: 600; line-height: 1.15; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-exp { color: var(--neg); }
+.cal-inc { color: var(--pos); }
+.cal-plan { font-size: .62rem; line-height: 1.2; border-radius: 6px; padding: 0 3px; background: var(--card); }
+.cal-plan.overdue { background: var(--neg); }
+.day-title { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.day-title::first-letter { text-transform: uppercase; }
+.link-btn { border: 0; background: none; color: var(--primary); font: inherit; font-weight: 600; cursor: pointer; padding: 0; white-space: nowrap; }
+.sub-total { font-weight: 400; margin-left: 6px; font-size: .85rem; }
+.empty-add { display: block; width: 100%; border: 1px dashed var(--line); color: var(--muted); font: inherit; text-align: center; cursor: pointer; }
+.plan-item { border-bottom: 1px solid var(--line); }
+.plan-item:last-child { border-bottom: 0; }
+.plan-item .row { border-bottom: 0; }
+.plan-item .when { color: var(--muted); }
+.plan-item.due .when { color: var(--primary); font-weight: 600; }
+.plan-item.overdue .when { color: var(--neg); font-weight: 600; }
+.plan-actions { display: flex; gap: 8px; padding: 0 16px 12px; }
+.plan-actions .btn { flex: 1; padding: 9px; }
+.sheet-body > .plan-actions { padding: 0 0 14px; }
+@media (max-width: 420px) { .tabbar a { font-size: .58rem; letter-spacing: -.02em; } .tab-label { padding: 0; } .tabbar a:last-child { flex: 1.3; } }
