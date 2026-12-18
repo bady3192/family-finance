@@ -39,13 +39,14 @@ const fmtDate = (s) => new Date(s + "T00:00:00").toLocaleDateString("uk-UA", { w
 function tradeRow(t) {
   const asset = state.accounts.find((a) => a.id === t.toAccountId);
   const acc = state.accounts.find((a) => a.id === t.accountId);
-  const buy = t.side === "buy";
+  const buy = t.side === "buy", gift = t.side === "gift";
   return h("button", { class: "row", onclick: () => openTradeView(t) },
     h("span", { class: "row-main" },
-      h("span", { class: "row-title" }, (buy ? "📈 Купівля: " : "📉 Продаж: ") + (asset?.name || "актив")),
-      h("small", { class: "muted" }, `${t.quantity} шт × ${money(t.price, t.tradeCurrency)} · ${acc?.name || "?"}`),
+      h("span", { class: "row-title" }, (gift ? "🎁 Подарунок: " : buy ? "📈 Купівля: " : "📉 Продаж: ") + (asset?.name || "актив")),
+      h("small", { class: "muted" }, `${t.quantity} шт × ${money(t.price, t.tradeCurrency)}` + (gift ? " · без оплати" : ` · ${acc?.name || "?"}`)),
       t.comment ? h("small", { class: "muted comment" }, "💬 " + t.comment) : null),
-    h("span", { class: "row-amount " + (buy ? "neg" : "pos") }, (buy ? "−" : "+") + money(t.amount, acc?.currency || "")));
+    gift ? h("span", { class: "row-amount pos" }, "+" + t.quantity + " шт")
+      : h("span", { class: "row-amount " + (buy ? "neg" : "pos") }, (buy ? "−" : "+") + money(t.amount, acc?.currency || "")));
 }
 
 export function txRow(t) {

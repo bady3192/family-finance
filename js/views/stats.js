@@ -229,16 +229,17 @@ function renderInvest(el) {
   // Угоди за період
   const [from, to] = periodRange(ui.period);
   const trades = allTx().filter((t) => t.type === "trade" && t.date >= from && t.date <= to);
-  let bought = 0, sold = 0, fees = 0;
+  let bought = 0, sold = 0, fees = 0, gifted = 0;
   for (const t of trades) {
     const v = inBase(t.tradeAmount ?? t.amount, t.tradeCurrency || accCur(t.accountId));
-    if (t.side === "buy") bought += v; else sold += v;
+    if (t.side === "buy") bought += v; else if (t.side === "sell") sold += v; else gifted += v;
     fees += inBase(t.fee || 0, t.tradeCurrency || base());
   }
   el.append(h("section", { class: "tiles" },
     tile("Куплено", money(bought, base()), h("small", { class: "muted" }, `угод: ${trades.filter((t) => t.side === "buy").length}`)),
     tile("Продано", money(sold, base()), h("small", { class: "muted" }, `угод: ${trades.filter((t) => t.side === "sell").length}`)),
-    tile("Комісії", money(fees, base()))));
+    tile("Комісії", money(fees, base())),
+    gifted ? tile("Подаровано", money(gifted, base()), h("small", { class: "muted" }, `записів: ${trades.filter((t) => t.side === "gift").length}`)) : null));
 
   // Купівлі / продажі по місяцях
   const months = monthsFor(ui.period);
@@ -249,7 +250,7 @@ function renderInvest(el) {
     const i = idx[ym(t.date || "")];
     if (i === undefined) continue;
     const v = inBase(t.tradeAmount ?? t.amount, t.tradeCurrency || accCur(t.accountId));
-    if (t.side === "buy") b[i] += v; else sl[i] += v;
+    if (t.side === "buy") b[i] += v; else if (t.side === "sell") sl[i] += v;
   }
   const readout = h("div", { class: "readout muted" }, "Торкнись стовпчика, щоб побачити суми");
   el.append(h("section", { class: "card viz" },
