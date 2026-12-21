@@ -2,6 +2,7 @@
 import { db, fs } from "../firebase.js";
 import { state, onChange, accountBalance, isOwner, isIncluded, setIncluded, accountCards, closedDeltas, applyClosedDeltas } from "../state.js";
 import { shareInvite } from "../invites.js";
+import { openAdjust, canAdjust } from "./adjust.js";
 import { h, money, ACCOUNT_TYPES, CURRENCIES, sheet, field, select, parseAmount, toast, confirmBox } from "../ui.js";
 
 export function render(el) {
@@ -319,6 +320,10 @@ function openEditor(acc) {
     accNumberField,
     cardField,
     initialField,
+    !isNew && canAdjust(acc) ? h("div", { class: "field" },
+      h("span", {}, "Поточний баланс: " + money(accountBalance(acc), acc.currency)),
+      h("button", { type: "button", class: "btn", onclick: () => { close(); openAdjust(acc); } }, "⚖️ Коригувати баланс"),
+      h("small", { class: "muted" }, "Якщо баланс у застосунку не збігається з банком — введи фактичну суму, різниця запишеться окремою операцією.")) : null,
     invBox,
     h("div", { class: "field" }, h("span", {}, "Спільний доступ"), sharedList, trustedBox,
       !owner ? h("small", { class: "muted" }, "Керувати доступом може лише власник: " + acc.ownerEmail)

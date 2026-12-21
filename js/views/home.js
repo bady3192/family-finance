@@ -4,6 +4,7 @@ import { convert, getRatesInfo } from "../currency.js";
 import { h, money } from "../ui.js";
 import { openAddMenu, openOpEditor } from "./op-editor.js";
 import { openTrade } from "./trade.js";
+import { openAdjust } from "./adjust.js";
 import { txRow } from "./operations.js";
 import { planRow, isActive, addDays } from "../plans.js";
 import { todayStr } from "./op-editor.js";
@@ -39,7 +40,8 @@ export function render(el) {
     if (state.accounts.length) {
       el.append(h("div", { class: "quick-actions" },
         h("button", { class: "btn quick", onclick: () => openOpEditor(null, { type: "transfer" }) }, "🔁 Переказ"),
-        h("button", { class: "btn quick", onclick: () => openTrade({ side: "buy" }) }, "📈 Купівля / продаж")));
+        h("button", { class: "btn quick", onclick: () => openTrade({ side: "buy" }) }, "📈 Купівля / продаж")),
+        h("button", { class: "btn quick wide", onclick: () => openAdjust(null) }, "⚖️ Коригувати баланс"));
     }
 
     // Найближчі платежі: прострочені, сьогоднішні і на 7 днів уперед.

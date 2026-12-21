@@ -4,6 +4,7 @@ import { convert } from "../currency.js";
 import { h, money, select } from "../ui.js";
 import { openOpEditor } from "./op-editor.js";
 import { openTradeView } from "./trade.js";
+import { openAdjustView, adjustText } from "./adjust.js";
 
 // Фільтри запам'ятовуються, поки застосунок відкритий.
 const filters = { period: "month", account: "", category: "", author: "" };
@@ -49,8 +50,19 @@ function tradeRow(t) {
       : h("span", { class: "row-amount " + (buy ? "neg" : "pos") }, (buy ? "−" : "+") + money(t.amount, acc?.currency || "")));
 }
 
+function adjustRow(t) {
+  const acc = state.accounts.find((a) => a.id === t.accountId);
+  return h("button", { class: "row", onclick: () => openAdjustView(t) },
+    h("span", { class: "row-main" },
+      h("span", { class: "row-title" }, "⚖️ Коригування балансу"),
+      h("small", { class: "muted" }, (acc?.name || "?") + (typeof t.newBalance === "number" ? " · стало " + money(t.newBalance, acc?.currency || "") : "")),
+      t.comment ? h("small", { class: "muted comment" }, "💬 " + t.comment) : null),
+    h("span", { class: "row-amount " + (t.amount < 0 ? "neg" : "pos") }, adjustText(t.amount, acc?.currency || "")));
+}
+
 export function txRow(t) {
   if (t.type === "trade") return tradeRow(t);
+  if (t.type === "adjust") return adjustRow(t);
   const acc = state.accounts.find((a) => a.id === t.accountId);
   const to = state.accounts.find((a) => a.id === t.toAccountId);
   const cur = acc?.currency || "";
@@ -94,7 +106,7 @@ export function render(el) {
     const list = filterTx(filters);
     let exp = 0, inc = 0;
     for (const t of list) {
-      if (t.type === "transfer" || t.type === "trade") continue;
+      if (t.type !== "expense" && t.type !== "income") continue; // перекази, угоди, коригування
       const v = convert(t.amount, state.accounts.find((a) => a.id === t.accountId)?.currency || base, base) || 0;
       if (t.type === "expense") exp += v; else inc += v;
     }
