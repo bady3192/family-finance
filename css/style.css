@@ -126,6 +126,13 @@ input:focus, select:focus { outline: 2px solid var(--primary); border-color: tra
 .comment { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .more-link { display: block; text-align: right; color: var(--primary); font-weight: 600; margin: -4px 4px 12px; }
 
+/* Список у витраті */
+.items { display: flex; flex-direction: column; gap: 8px; }
+.item-row { display: flex; align-items: center; gap: 6px; }
+.item-row .item-price { flex: 0 0 96px; width: 96px; text-align: right; }
+.items-total { display: flex; justify-content: space-between; gap: 8px; font-size: .9rem; }
+.item-add { border-style: dashed; background: transparent; }
+
 /* Меню «Додати витрату» і розпізнавання */
 .menu-item { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 16px; margin-bottom: 10px;
   background: var(--bg); border: 1px solid var(--line); border-radius: 14px; color: var(--text); font: inherit; cursor: pointer; }
