@@ -77,6 +77,7 @@ export function txRow(t) {
     h("span", { class: "row-main" },
       h("span", { class: "row-title" }, title),
       h("small", { class: "muted" }, sub + (mine ? "" : " · " + (t.createdByName || t.createdByEmail || "").split(" ")[0])),
+      t.items?.length ? h("small", { class: "muted comment" }, `📝 ${t.items.length}: ` + t.items.map((i) => i.name).join(", ")) : null,
       t.comment ? h("small", { class: "muted comment" }, "💬 " + t.comment) : null),
     h("span", { class: "row-amount " + (t.type === "expense" ? "neg" : t.type === "income" ? "pos" : "") },
       amountText,

@@ -15,6 +15,65 @@ export function todayStr() {
 
 function fmtNum(n) { return String(Math.round(n * 100) / 100); }
 
+// Список покупок у витраті: рядки «назва + ціна» (ціна необов'язкова).
+// onUseSum(сума) — підставити суму списку в загальну суму витрати.
+function itemsEditor(initial, onUseSum) {
+  const rows = [];
+  const box = h("div", { class: "items" });
+  const totalText = h("span", { class: "muted" });
+  const useBtn = h("button", { type: "button", class: "link-btn", onclick: () => onUseSum(sum()) }, "Підставити в суму");
+  const total = h("div", { class: "items-total" }, totalText, useBtn);
+  let currency = "", mainAmount = NaN;
+
+  const sum = () => Math.round(rows.reduce((s, r) => s + (parseAmount(r.price.value) || 0), 0) * 100) / 100;
+  const refresh = () => {
+    const v = sum();
+    total.style.display = rows.some((r) => r.price.value.trim()) ? "" : "none";
+    totalText.textContent = "Разом за списком: " + money(v, currency);
+    useBtn.style.display = v > 0 && v !== mainAmount ? "" : "none";
+  };
+  const addRow = (item = {}, after = null) => {
+    const name = h("input", { type: "text", placeholder: "Назва", maxlength: 100, enterkeyhint: "next", "aria-label": "Назва позиції", value: item.name || "" });
+    const price = h("input", { type: "text", inputmode: "decimal", placeholder: "Ціна", enterkeyhint: "next", "aria-label": "Ціна позиції", class: "item-price",
+      value: typeof item.price === "number" ? fmtNum(item.price) : "" });
+    const row = { name, price };
+    row.el = h("div", { class: "item-row" }, name, price,
+      h("button", { type: "button", class: "icon-btn", "aria-label": "Прибрати позицію", onclick: () => { rows.splice(rows.indexOf(row), 1); row.el.remove(); refresh(); } }, "✕"));
+    price.addEventListener("input", refresh);
+    // Enter: з назви — до ціни, з ціни — до наступного рядка.
+    name.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); price.focus(); } });
+    price.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      (rows[rows.indexOf(row) + 1] || addRow({}, row)).name.focus();
+    });
+    if (after) { rows.splice(rows.indexOf(after) + 1, 0, row); after.el.after(row.el); } else { rows.push(row); box.append(row.el); }
+    return row;
+  };
+  (initial || []).forEach((i) => addRow(i));
+  refresh();
+
+  const el = h("div", { class: "field" }, h("span", {}, "Список"), box, total,
+    h("button", { type: "button", class: "btn item-add", onclick: () => addRow().name.focus() }, "＋ Додати позицію"));
+  return {
+    el,
+    setContext: (cur, amount) => { currency = cur; mainAmount = amount; refresh(); },
+    // Повертає { items } або { error }; порожні рядки пропускаємо.
+    read: () => {
+      const items = [];
+      for (const r of rows) {
+        const name = r.name.value.trim(), raw = r.price.value.trim();
+        if (!name && !raw) continue;
+        if (!name) return { error: "У списку є ціна без назви — впиши назву" };
+        const price = raw ? parseAmount(raw) : null;
+        if (Number.isNaN(price)) return { error: `Перевір ціну для «${name}» у списку` };
+        items.push({ name, price: price === null ? null : Math.round(price * 100) / 100 });
+      }
+      return { items };
+    }
+  };
+}
+
 export function openOpEditor(tx = null, defaults = {}) {
   if (!state.accounts.length) { toast("Спершу створи рахунок у розділі «Рахунки»"); location.hash = "#/accounts"; return; }
   const isNew = !tx;
@@ -46,6 +105,9 @@ export function openOpEditor(tx = null, defaults = {}) {
   const category = h("select");
   const date = h("input", { type: "date", value: tx?.date || defaults.date || todayStr() });
   const comment = h("input", { type: "text", placeholder: "Необов'язково", maxlength: 200, value: tx?.comment || defaults.comment || "" });
+
+  const list = itemsEditor(tx?.items, (v) => { amount.value = fmtNum(v); amount.dispatchEvent(new Event("input")); });
+  const syncList = () => list.setContext(amountCur.value, parseAmount(amount.value));
 
   const accById = (id) => state.accounts.find((a) => a.id === id);
 
@@ -103,6 +165,7 @@ export function openOpEditor(tx = null, defaults = {}) {
   const recalcAlt = () => {
     const ac = accById(account.value)?.currency;
     accAmountField.style.display = isAlt() ? "" : "none";
+    syncList();
     accAmountField.querySelector("span").textContent = `${type === "income" ? "Зараховано на рахунок" : "Списано з рахунку"} (${ac})`;
     modeSeg.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.m === rateMode));
     accAmount.readOnly = rateMode === "auto";
@@ -135,6 +198,7 @@ export function openOpEditor(tx = null, defaults = {}) {
     typeBtns.dataset.type = type;
     catField.style.display = type === "transfer" ? "none" : "";
     toAccField.style.display = type === "transfer" ? "" : "none";
+    list.el.style.display = type === "expense" ? "" : "none";
     accField.querySelector("span").textContent = type === "transfer" ? "З рахунку" : "Рахунок";
     fillCategories(); recalcTo(); updateCur();
   };
@@ -152,6 +216,8 @@ export function openOpEditor(tx = null, defaults = {}) {
     const a = parseAmount(amount.value);
     if (!(a > 0)) { error.textContent = "Вкажи суму більше нуля"; return; }
     if (!date.value) { error.textContent = "Вкажи дату"; return; }
+    const { items, error: listError } = type === "expense" ? list.read() : { items: [] };
+    if (listError) { error.textContent = listError; return; }
     let accSum = a, orig = { origAmount: null, origCurrency: null };
     if (isAlt()) {
       accSum = parseAmount(accAmount.value);
@@ -161,7 +227,7 @@ export function openOpEditor(tx = null, defaults = {}) {
     const data = {
       ...orig,
       type, amount: Math.round(accSum * 100) / 100, accountId: account.value, date: date.value,
-      comment: comment.value.trim(), updatedAt: fs.serverTimestamp(),
+      comment: comment.value.trim(), items, updatedAt: fs.serverTimestamp(),
       category: type === "transfer" ? null : category.value,
       toAccountId: null, toAmount: null
     };
@@ -218,6 +284,7 @@ export function openOpEditor(tx = null, defaults = {}) {
     accAmountField,
     accField, toAccField, toAmountField, catField,
     field("Дата", date),
+    list.el,
     field("Коментар", comment),
     !isNew ? h("p", { class: "muted small" }, "Додав(ла): " + (tx.createdByName || tx.createdByEmail || "—")) : null,
     error, save, del
